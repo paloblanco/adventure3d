@@ -1,0 +1,7 @@
+name start
+speed 5 loop 0 0
+# pitch wave volume effect (pitch 33 = A 440 Hz)
+24 4 5 0
+28 4 5 0
+31 4 5 0
+36 4 5 5

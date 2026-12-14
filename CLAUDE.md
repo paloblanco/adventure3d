@@ -1,0 +1,39 @@
+# adventure3d: a BLOCKO3D game
+
+This folder is a BLOCKO3D game (a PICO-8-style 3D fantasy console) in the `b3d` project-folder form.
+It was written by `b3d`; edit it freely.
+
+- Code: `main.js`. The API is global (`map(0)`, `btn(4)`, `vox(n, x, y, z)`), angles are in turns, y is up.
+- Assets: `tiles/`, `vox/`, `sfx/` (one text file each), `maps/` (text: a legend, then layers y0 up, rows z0 back to front), `music.txt`, `scenes.json`, `cart.json`.
+- `b3d.d.ts` lists the whole API with descriptions (generated; don't edit).
+- Docs: `b3d docs` (the folder format, commands and testing), `b3d api <name>` (one function), `b3d api` (everything).
+
+Work loop:
+
+1. `b3d info .` for every asset by number and name.
+2. Edit, then `b3d check .` (errors name the file and line).
+3. Test headless: `b3d run . --frames 300 --input "o@30, up:40-120" --watch "score"`; `b3d shot . --out shot.png` to look.
+   `--at 50:"x = 10"` sets game variables on a frame; `--eval` right after `_init`.
+4. Placing things: `b3d map . --at x,z [--scene n]` shows a column and where a character can stand.
+5. `b3d pack .` writes the `.b3d.json` cart the IDE opens; `b3d export . --zip` publishes.
+
+A person can play the game while you work: `b3d serve .` runs it in their browser and reloads on every save.
+
+The `.b3d.json` cart is made by `b3d pack`: don't edit it by hand. After someone edits the game in the IDE
+and saves, `b3d unpack <cart> .` brings their changes back into this folder.
+
+## This game
+
+- A 3D platformer about picking things up. A hub (scene 0) with a door per level; each level is a scene with a finish coin and hidden stars. Level i (from 0) needs `i * STARS_PER_DOOR` stars to open.
+- Rocco is building this collaboratively: keep the code clean and easy to edit, and prefer scene/map edits he can make in the IDE over hard-coded positions.
+- `main.js` is in numbered sections: tuning, asset numbers (`V`, `S`, `T`), levels (`LEVELS`), Entity and Player, collectibles, objects, scenery, helpers and game flow. All tuning numbers are at the top.
+- Every thing in a scene is an `Entity` in `entities` (player first) with `updateEarly`, `update`, `updateLate`, `draw` (and an optional `drawHud`). `_update` calls each phase on the whole list; `dead` entities are dropped at the end of the frame. Scene changes go through `changeScene(fn)` so they happen between frames.
+- Scenes: `loadScene` turns each vox marker into an entity in `spawn()` by its vox number: 0 hero = the start, 3 chicken, 5 star, 6 finish coin, 7 door (hub; doors are levels in marker order), 9 box, 10 rock. Any other marker becomes `Decor` (drawn as is, e.g. 8 tree). Markers sit on the floor: a marker's y is the top of the block under it. Floating stars are fine (`marker-floating` is accepted in `cart.json`).
+- Class tree: `Entity` → `Player`; `Collectible` → `Star`, `FinishCoin`; `GameObject` → `Box`, `Rock`, `Chicken`; plus `Door`, `Decor`, `Puff`.
+- `GameObject`: x, y, z is the bottom middle; `hw` half width and `h` height (its box, for standing on and hits); `r` its collision ball against the maps. `solid` objects can be stood on (`pushOutOfBox` in `moveBody`). `enemy` objects hurt and are knocked out (`defeat()`) by thrown objects. `holdMods` is what holding it does to the player: `{ speed, jump, airJumps, glide }`. Override `throwSpeed`/`throwLift` for the toss arc, `land()` for when a throw ends.
+- Player: spin (X) picks up the nearest object within `PICK_RANGE` while spinning; X again throws: with a direction, `throwToward`; without, `throwDown` (on the ground it sets the object under you and you stand on it; in the air it slams down) and you pop up by `THROW_POP`. The first mid-air spin per jump gives `SPIN_BOOST`. Spinning makes you safe from chickens (that's how you grab them). Hurt = back to the level's start, dropping what you hold.
+- `moveBody` moves any body in sub-steps (at most half its radius) against the maps and solid objects, and removes velocity going into whatever it hits.
+- Save data: `{ stars: { scene: [star keys] }, best: { scene: seconds } }`. A star's key is its marker position, so moving a star marker makes it a new star.
+- Jump reach (for level design): a jump lifts your feet about 2.1 blocks and carries about 3.5 blocks over flat ground; a mid-air spin adds about 0.8. A 1-2 block step is a plain jump; 3-4 blocks needs a box, a down-throw at the top of a jump, or the chicken's double jump. A 6-block gap needs the chicken.
+- Testing: teleport and set up with `--eval`, e.g. `--eval 'enterLevel(1); let c = entities.find(e => e instanceof Chicken); player.held = c; c.pickUp(player)'`.
+- The repo root is also the GitHub Pages site: `index.html`, `adventure3d.js`, `sw.js`, `manifest.webmanifest` and the icons are made by `b3d export` (don't edit them). After any change, run `sh tools/publish.sh` and commit what it rewrites.

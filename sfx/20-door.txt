@@ -1,0 +1,7 @@
+name door
+speed 3 loop 0 0
+# pitch wave volume effect
+24 0 4 1
+31 0 5 1
+36 0 5 1
+43 0 4 5

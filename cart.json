@@ -1,0 +1,52 @@
+{
+  "name": "adventure3d",
+  "maps": [
+    {
+      "name": "hub",
+      "size": [
+        21,
+        4,
+        21
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "first steps",
+      "size": [
+        12,
+        10,
+        44
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "chicken coop",
+      "size": [
+        14,
+        10,
+        46
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "scale": {
+    "snap": false,
+    "root": 0,
+    "type": "minor pentatonic"
+  },
+  "ok": [
+    "marker-floating"
+  ]
+}

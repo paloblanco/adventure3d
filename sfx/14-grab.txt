@@ -1,0 +1,6 @@
+name grab
+speed 2 loop 0 0
+# pitch wave volume effect
+26 3 5 0
+33 3 5 0
+38 3 4 5

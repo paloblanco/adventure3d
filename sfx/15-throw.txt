@@ -1,0 +1,7 @@
+name throw
+speed 1 loop 0 0
+# pitch wave volume effect
+44 6 5 0
+38 6 4 0
+32 6 3 0
+26 6 2 5
