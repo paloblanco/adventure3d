@@ -32,6 +32,7 @@ const HURT_FRAMES = 60         // blinking, unhurtable time after a hit
 const FALL_OUT_Y = -3          // below this you (or an object) are lost
 const CHICKEN_SPEED = 0.04
 const DIZZY_FRAMES = 90        // a thrown chicken is harmless this long after landing
+const FADE_FRAMES = 20         // scene changes: this long to black, and this long back
 const DONE_FRAMES = 200        // how long the "level complete" screen stays up
 const STARS_PER_DOOR = 3       // each level needs this many more stars than the last
 
@@ -63,7 +64,7 @@ let level = -1         // index into LEVELS, or -1 in the hub
 let mode = 'play'      // 'play', or 'done' while the level-complete screen shows
 let ticks = 0          // frames since the level started
 let doneTimer = 0
-let nextScene = null   // a scene change waiting for the end of the frame
+let fade = 0           // 0 = clear, 1 = black: how far the screen is covered (see fadeOut/fadeIn)
 let result = null      // { secs, best, newBest } for the level-complete screen
 let cam = { x: 0, y: 0, z: 0 }   // the point the camera follows (eases toward the player)
 let progress = { stars: {}, best: {} }   // saved: stars found and best times, by scene number
@@ -563,8 +564,10 @@ function moveBody(b) {
   let grounded = false
   for (let i = 0; i < steps; i++) {
     let cx = b.x + b.vx / steps, cy = b.y + b.r + b.vy / steps, cz = b.z + b.vz / steps
-    let [x, y, z, nx, ny, nz] = mpush(levelMaps, cx, cy, cz, b.r)
-    if (ny > 0.5) grounded = true
+    let [x, y, z, nx, ny, nz, standsOn] = mpush(levelMaps, cx, cy, cz, b.r)
+    // judge the floor by what mpush says we stand on: against a wall, the overall push is
+    // mostly sideways even while we stand on the ground
+    if (standsOn >= 0) grounded = true
     stopInto(b, nx, ny, nz)
     for (let s of entities) {
       if (!s.solid || s == b || s.held) continue
@@ -576,6 +579,7 @@ function moveBody(b) {
     }
     b.x = x; b.y = y - b.r; b.z = z
   }
+  if (grounded && b.vy < 0) b.vy = 0
   return { grounded }
 }
 
@@ -597,7 +601,7 @@ function pushOutOfBox(cx, cy, cz, r, o) {
   if (d >= r) return null
   if (d > 0.0001) {
     let k = (r - d) / d
-    return [cx + dx * k, cy + dy * k, cz + dz * k, dx, dy, dz]
+    return [cx + dx * k, cy + dy * k, cz + dz * k, dx / d, dy / d, dz / d]   // direction of length 1
   }
   // the center is inside the box: leave by the nearest face
   let exits = [[x1 - cx + r, 1, 0, 0], [cx - x0 + r, -1, 0, 0], [y1 - cy + r, 0, 1, 0],
@@ -678,7 +682,7 @@ function enterLevel(i) {
   mode = 'play'
   ticks = 0
   sfx(S.DOOR)
-  menuitem(1, 'back to hub', () => enterHub(level))
+  menuitem(1, 'back to hub', () => changeScene(() => enterHub(level)))
 }
 
 function finishLevel() {
@@ -715,39 +719,61 @@ function updateCamera() {
 }
 function snapCamera() { if (player) cam = player.center() }
 
+// Scene changes fade out to black, switch, then fade back in. Both fades use freeze(), so the
+// game stands still while they run: freeze calls our function instead of _update each frame, and
+// _draw (which keeps running) draws the black square from `fade`.
+function changeScene(fn) {
+  fadeOut(() => { fn(); fadeIn() })
+}
+
+// cover the screen with black over FADE_FRAMES frames, then run `then` (if given)
+function fadeOut(then) {
+  let i = 0
+  freeze(FADE_FRAMES, () => {
+    fade = ++i / FADE_FRAMES
+    if (i == FADE_FRAMES && then) then()
+  })
+}
+
+// uncover the screen from black over FADE_FRAMES frames
+function fadeIn() {
+  let i = 0
+  fade = 1
+  freeze(FADE_FRAMES, () => { fade = 1 - ++i / FADE_FRAMES })
+}
+
+// the black square, grown from the middle of the screen
+function drawFade() {
+  if (fade <= 0) return
+  let h = fade * 128
+  rectfill(128 - h, 128 - h, 127 + h, 127 + h, 0)
+}
+
 function _init() {
   touch_set_mode(1)
   let data = load()
   if (data) progress = data
   progress.stars ??= {}; progress.best ??= {}
   enterHub()
+  fadeIn()
   music(0)
 }
 
 function _update() {
   if (mode == 'done') {
-    if (--doneTimer <= 0) changeScene(() => enterHub(level))
-    return applySceneChange()
+    if (--doneTimer == 0) changeScene(() => enterHub(level))
+    return
   }
   if (level >= 0) ticks++
-  // copy the list: entities may add things (puffs) or change scene while it runs
+  // copy the list: entities may add things (puffs) while it runs
   let list = entities.slice()
   for (let e of list) e.updateEarly()
   for (let e of list) e.update()
   for (let e of list) e.updateLate()
   entities = entities.filter(e => !e.dead)
   updateCamera()
-  applySceneChange()
 }
 
-// change scenes between frames, never in the middle of updating the old one
-function changeScene(fn) { nextScene = fn }
-function applySceneChange() {
-  if (!nextScene) return
-  let fn = nextScene
-  nextScene = null
-  fn()
-}
 
 function _draw() {
   bg(12)
@@ -774,4 +800,5 @@ function _draw() {
     printc('COIN GET!', 90, 10, 0, 3)
     printc(`time ${result.secs.toFixed(1)}s` + (result.newBest ? '   new best!' : `   best ${result.best.toFixed(1)}s`), 126, 7, 0)
   }
+  drawFade()
 }
