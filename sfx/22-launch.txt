@@ -1,0 +1,9 @@
+name launch
+speed 1 loop 0 0
+# pitch wave volume effect
+20 6 6 0
+26 6 5 0
+32 6 4 0
+30 6 3 0
+28 6 2 0
+26 6 1 5

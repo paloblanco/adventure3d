@@ -4,7 +4,7 @@ A small 3D platformer about picking things up, made in [BLOCKO3D](https://github
 
 ![screenshot](screenshot.png)
 
-Walk around a hub and step through doors into levels. Each level ends at a big coin: grab it to see your time and go back to the hub. Each level also hides stars, and each door needs 3 more stars than the last one to open.
+Walk around a hub and step through doors into levels. Each level ends at a big coin: grab it to see your time and go back to the hub. Each level also hides stars, and each door needs 3 more stars than the last one to open. There are 20 doors; levels 4-20 are placeholders for now.
 
 **Play it:** https://paloblanco.github.io/adventure3d/ (once GitHub Pages is on for this repo)
 
@@ -21,10 +21,11 @@ Walk around a hub and step through doors into levels. Each level ends at a big c
 - **Chicken**: walks back and forth and pecks you if you touch it. Spin into it to grab it: while held, it gives you a double jump, and holding jump makes you glide.
 - A thrown object that hits a chicken knocks it out.
 - **Signpost**: walk up to one to read a tip.
+- **Rocket**: fired from a **launcher**. Flies straight and blows up on whatever it hits (or after 7 seconds). Grab one with a spin to run 1.5x as fast, or throw it as a long-range shot.
 
 ## Playing and editing
 
 - In the IDE: open `adventure3d.b3d.json`. After saving there, `b3d unpack adventure3d.b3d.json .` brings the changes back into this folder.
 - From a terminal: `b3d serve .` plays it in your browser and reloads on every save.
-- Levels are scenes (Scene tab). Move or add vox markers to place things: 0 hero start, 3 chicken, 5 star, 6 finish coin, 7 door (hub), 9 box, 10 rock, 12 signpost (its yaw picks its line in `SIGN_LINES` in `main.js`). Any other model is drawn as scenery.
+- Levels are scenes (Scene tab). Move or add vox markers to place things: 0 hero start, 3 chicken, 5 star, 6 finish coin, 7 door (hub), 9 box, 10 rock, 12 signpost, 13 rocket, 14 launcher (its yaw picks its line in `SIGN_LINES` in `main.js`). Any other model is drawn as scenery.
 - Updating the web version: `sh tools/publish.sh` rebuilds the cart and the playable files at the repo root (`index.html`, `adventure3d.js` and the app files), which GitHub Pages serves. Commit and push them.

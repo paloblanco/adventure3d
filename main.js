@@ -7,9 +7,9 @@
 //
 // How the code is laid out:
 //   1. tuning numbers          5. collectibles: Star, FinishCoin
-//   2. asset numbers           6. objects: GameObject, Box, Rock, Chicken
-//   3. levels and signs        7. scenery: Door, Signpost, Decor, Puff
-//   4. Entity and Player       8. physics helpers, game flow, save data, _init/_update/_draw
+//   2. asset numbers           6. objects: GameObject, Box, Rock, Chicken, Rocket, Launcher
+//   3. levels, cameras, signs  7. scenery: Door, Signpost, Decor, Puff
+//   4. Entity and Player       8. physics, dust, camera, game flow, save data, _init/_update/_draw
 //
 // Everything in a level is an Entity in the `entities` list. Each frame calls updateEarly() on
 // all of them, then update(), then updateLate(), then draw(): see _update and _draw at the bottom.
@@ -37,26 +37,68 @@ const DONE_MIN_FRAMES = 15     // the "level complete" screen shows at least thi
 const GRAB_FRAMES = 6          // a picked-up object takes this long to rise onto your head
 const TALK_NEAR = 1.5          // a sign starts talking when you come this close...
 const TALK_FAR = 3             // ...and stops when you go this far away
+const ROCKET_SPEED = 0.08      // a rocket's flying speed (blocks per frame)
+const ROCKET_THROW_SPEED = 0.16
+const ROCKET_LIFE = 7 * 60     // frames a rocket flies before it blows up
+const LAUNCH_EVERY = 180       // frames between a launcher's rockets
+const LAUNCH_RANGE = 18        // launchers only fire with you this close
+const CAM_EASE = 0.08          // how quickly the camera turns to a new setting (share of the way per frame)
 const STARS_PER_DOOR = 3       // each level needs this many more stars than the last
 
 // ---------------------------------------------------------------- 2. asset numbers
 const V = {                    // vox models (also the scene markers' numbers)
   HERO: 0, HERO_STEP_A: 1, HERO_STEP_B: 2, CHICKEN_A: 3, CHICKEN_B: 4,
   STAR: 5, COIN: 6, DOOR: 7, TREE: 8, BOX: 9, ROCK: 10, SHADOW: 11, SIGN: 12,
+  ROCKET: 13, LAUNCHER: 14,
 }
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
   SPIN: 13, GRAB: 14, THROW: 15, CLUCK: 16, POOF: 17, STAR: 18, FLAP: 19, DOOR: 20, BLIP: 21,
+  LAUNCH: 22, BOOM: 23,
 }
 const T = { LAVA: 10, BOUNCE: 15 }   // tiles with an effect when you stand on them
 
 // ---------------------------------------------------------------- 3. levels
 // The hub is scene 0. Its door markers are the levels, in marker order: the first door is LEVELS[0].
+// A level can have an init() that runs after its scene loads: set its cameras there (see below).
 const HUB_SCENE = 0
 const LEVELS = [
   { name: 'first steps', scene: 1 },
   { name: 'chicken coop', scene: 2 },
+  { name: 'spiral tower', scene: 3, init() {
+    cameraDefault({ yaw: 0.125 })                                  // at an angle, for a change
+    cameraZone([4, 0, 12], [22, 30, 30], { around: [13, 21], dist: 6, height: 3, ahead: 2 })   // circling the tower
+  } },
+  { name: 'rocket range', scene: 4 },
+  { name: 'level 5', scene: 5 },
+  { name: 'level 6', scene: 6 },
+  { name: 'level 7', scene: 7 },
+  { name: 'level 8', scene: 8 },
+  { name: 'level 9', scene: 9 },
+  { name: 'level 10', scene: 10 },
+  { name: 'level 11', scene: 11 },
+  { name: 'level 12', scene: 12 },
+  { name: 'level 13', scene: 13 },
+  { name: 'level 14', scene: 14 },
+  { name: 'level 15', scene: 15 },
+  { name: 'level 16', scene: 16 },
+  { name: 'level 17', scene: 17 },
+  { name: 'level 18', scene: 18 },
+  { name: 'level 19', scene: 19 },
+  { name: 'level 20', scene: 20 },
 ]
+
+// Cameras. A camera setting says where the camera sits, relative to the player:
+//   yaw     the way it looks, in turns (0 looks along +z, 0.25 along +x)
+//   height  how far above the player it sits
+//   dist    how far back from the player it sits
+//   ahead   how far past the player it looks
+//   around  [x, z]: a revolving camera. It ignores yaw and always looks past the player at this point
+//           (good for climbing round a mountain).
+// Anything left out comes from CAM_DEFAULT. The stick always moves you relative to the camera.
+// In a level's init(): cameraDefault(setting) for the whole level, and cameraZone(from, to, setting)
+// for a box [x, y, z] to [x, y, z] where a different camera takes over (the last zone listed wins).
+const CAM_DEFAULT = { yaw: 0, height: 4, dist: 4, ahead: 3 }
 function starsNeeded(i) { return i * STARS_PER_DOOR }   // level 1 needs 0, level 2 needs 3, ...
 
 // What the signposts say. A sign marker's yaw (in the Scene tab) picks its line: yaw 0 says the
@@ -81,7 +123,10 @@ let talker = null      // the signpost talking now
 let talkT = 0          // frames since it started: its words appear a letter a frame
 let fade = 0           // 0 = clear, 1 = black: how far the screen is covered (see fadeOut/fadeIn)
 let result = null      // { secs, best, newBest } for the level-complete screen
-let cam = { x: 0, y: 0, z: 0 }   // the point the camera follows (eases toward the player)
+let cam = { x: 0, y: 0, z: 0, ...CAM_DEFAULT }   // the point it follows (easing after the player) and its setting now
+let camDefault = CAM_DEFAULT   // this scene's camera (see cameraDefault)
+let camZones = []              // this scene's camera zones: { from, to, cam }
+let bits = []                  // dust and smoke: { x, y, z, vx, vy, vz, c, s, life, g, drag }
 let progress = { stars: {}, best: {} }   // saved: stars found and best times, by scene number
 
 // ---------------------------------------------------------------- 4. Entity and Player
@@ -113,7 +158,7 @@ class Player extends Entity {
     this.start = [x, y, z, yaw]
     // animation only
     this.facing = yaw; this.walk = 0; this.lean = 0
-    this.sqY = 0; this.sqV = 0; this.vyPre = 0; this.wasGrounded = true
+    this.sqY = 0; this.sqV = 0; this.vyPre = 0
   }
 
   get spinning() { return this.spin > 0 }
@@ -132,21 +177,19 @@ class Player extends Entity {
   }
 
   walkInput() {
-    // the camera looks along +z, so up on the stick is +z and right is -x
-    let [sx, sy] = stick(0)
-    let len = dist([sx, sy], [0, 0])
-    if (len > 0) { sx /= len; sy /= len }
+    let d = stickDir()                                   // relative to the camera
     let speed = MOVE_SPEED * this.mods.speed
-    this.vx = -sx * speed; this.vz = -sy * speed
+    this.vx = d ? d[0] * speed : 0
+    this.vz = d ? d[1] * speed : 0
 
     this.lean *= 0.9
-    if (len > 0) {
+    if (d) {
       let want = yaw_to(this.vx, this.vz)       // turn the model's front (+z) toward the movement
       let newLean = 0.15 * angdiff(this.facing, want)
       if (abs(newLean) > abs(this.lean)) this.lean = newLean
       this.facing += 0.3 * angdiff(this.facing, want)
       this.walk++
-      if (this.grounded && this.walk % 12 == 0) sfx(S.STEP)
+      if (this.grounded && this.walk % 12 == 0) { sfx(S.STEP); kickDust(this.x, this.y, this.z, this.facing) }
     } else {
       this.walk = 0
       this.lean = 0
@@ -160,6 +203,7 @@ class Player extends Entity {
       this.vy = JUMP * m.jump
       sfx(S.JUMP)
       this.sqV += 0.12                                   // takeoff pop
+      dustRing(this.x, this.y, this.z, 0.3, 10, 0.05)
     } else if (this.airJumps < m.airJumps) {             // a double jump (holding a chicken)
       this.airJumps++
       this.vy = JUMP * m.jump * 0.9
@@ -206,10 +250,9 @@ class Player extends Entity {
     let obj = this.held
     this.held = null
     this.spin = 0
-    let [sx, sy] = stick(0)
-    if (sx != 0 || sy != 0) {                            // toss it the way you're pushing
-      let len = dist([sx, sy], [0, 0])
-      obj.throwToward(-sx / len, -sy / len)
+    let d = stickDir()
+    if (d) {                                             // toss it the way you're pushing
+      obj.throwToward(d[0], d[1])
     } else {                                             // slam it down and pop up off it
       obj.throwDown(this)
       this.vy = THROW_POP
@@ -222,9 +265,16 @@ class Player extends Entity {
     this.vy = max(this.vy - GRAVITY, -MAX_FALL)
     if (this.mods.glide && btn(4) && this.vy < -GLIDE_FALL) this.vy = -GLIDE_FALL
     this.vyPre = this.vy
-    let hit = moveBody(this)
-    this.grounded = hit.grounded
+    let was = this.grounded
+    this.grounded = moveBody(this).grounded
     if (this.grounded) { this.airSpinUsed = false; this.airJumps = 0 }
+    if (this.grounded && !was && this.vyPre < -0.05) this.land(-this.vyPre)
+  }
+
+  // touching down at a fall speed: a squash and a ring of dust, both bigger for harder landings
+  land(speed) {
+    this.sqV -= min(0.3, speed * 1.3)
+    dustRing(this.x, this.y, this.z, 0.35, 10 + flr(speed * 40), 0.03 + speed * 0.25)
   }
 
   checkFloor() {
@@ -246,15 +296,12 @@ class Player extends Entity {
     snapCamera()
   }
 
-  // squash and stretch: a damped spring, kicked at takeoff and landing (animation only)
+  // squash and stretch: a damped spring, kicked at takeoff and landing (see land) (animation only)
   squashSpring() {
     let target = this.grounded ? 0 : min(0.35, abs(this.vyPre) * 1.5)
-    if (this.grounded && !this.wasGrounded && this.vyPre < -0.05)
-      this.sqV -= min(0.3, -this.vyPre * 1.3)            // landing thump
     this.sqV += (target - this.sqY) * 0.3                // stiffness
     this.sqV *= 0.65                                     // damping
     this.sqY += this.sqV
-    this.wasGrounded = this.grounded
   }
 
   draw() {
@@ -417,8 +464,10 @@ class GameObject extends Entity {
   update() {
     if (this.held) return
     this.vy = max(this.vy - GRAVITY, -MAX_FALL)
-    let hit = moveBody(this)
-    this.grounded = hit.grounded
+    let was = this.grounded, fall = this.vy
+    this.grounded = moveBody(this).grounded
+    if (this.grounded && !was && fall < -0.06)           // landed: a puff of dust round it
+      dustRing(this.x, this.y, this.z, this.hw, 10, 0.03 + -fall * 0.2)
     if (this.grounded) {
       if (this.thrown) this.land()
       this.vx *= 0.7; this.vz *= 0.7                     // friction
@@ -428,14 +477,24 @@ class GameObject extends Entity {
     if (this.y < FALL_OUT_Y || lava) this.respawn()
   }
 
+  // knock out any enemy it's touching (while thrown); true if it hit one
   hitEnemies() {
+    let hit = false
     for (let e of entities) {
       if (e == this || !e.enemy || e.held || e.dead) continue
       if (dist(e.center(), this.center()) < this.hw + e.hw) {
         e.defeat()
         this.vx *= -0.3; this.vz *= -0.3                 // bounce off
+        hit = true
       }
     }
+    return hit
+  }
+
+  // for enemies: hurt the player on touch, unless they're spinning (that's how they grab it)
+  touchHurts() {
+    if (player.spinning || player.hurtTimer > 0) return
+    if (dist(this.center(), player.center()) < this.hw + player.r) player.hurt()
   }
 
   updateLate() {
@@ -509,7 +568,7 @@ class Chicken extends GameObject {
     if (walking) this.patrol()
     this.walk = walking ? this.walk + 1 : 0
     super.update()
-    if (this.dizzy == 0 && !this.thrown) this.pecks()
+    if (this.dizzy == 0 && !this.thrown) this.touchHurts()
   }
 
   patrol() {
@@ -523,11 +582,6 @@ class Chicken extends GameObject {
     }
     this.vx = dx * CHICKEN_SPEED
     this.vz = dz * CHICKEN_SPEED
-  }
-
-  pecks() {
-    if (player.spinning || player.hurtTimer > 0) return
-    if (dist(this.center(), player.center()) < this.hw + player.r) player.hurt()
   }
 
   draw() {
@@ -547,25 +601,115 @@ class Chicken extends GameObject {
   }
 }
 
+// A rocket: flies straight ahead until it hits something or ROCKET_LIFE frames pass, then blows up.
+// Touching it hurts, unless you spin into it: then you're holding it, and you run 1.5 times as fast.
+// Thrown, it flies straight the way you toss it (a long-range shot); dropped, it flies on the way it faces.
+class Rocket extends GameObject {
+  constructor(x, y, z, yaw) {
+    super(x, y, z, V.ROCKET)
+    this.yaw = yaw
+    this.scale = 1.5
+    this.hw = 0.25; this.h = 0.4; this.r = 0.2
+    this.enemy = true
+    this.throwSpeed = ROCKET_THROW_SPEED
+    this.throwLift = 0
+    this.age = 0
+    this.fly(ROCKET_SPEED)
+  }
+  get holdMods() { return { speed: 1.5, jump: 1, airJumps: 0, glide: false } }
+
+  fly(speed) {                                           // straight ahead, and a fresh flight time
+    let [dx, , dz] = dir3(this.yaw)
+    this.vx = dx * speed; this.vy = 0; this.vz = dz * speed
+    this.age = 0
+  }
+  release() { super.release(); this.fly(ROCKET_SPEED) }
+  throwToward(dx, dz) {                                 // from chest height, so it can hit things on the ground
+    let c = this.carrier
+    super.throwToward(dx, dz)
+    this.y = c.y + 0.35
+    this.age = 0
+  }
+  throwDown(p) { super.throwDown(p); this.vy = -0.2 }   // straight into the floor: boom, and up you go
+  respawn() { this.defeat() }
+
+  update() {
+    if (this.held) return
+    let hit = moveBody(this)                             // no gravity
+    if (hit.touched || ++this.age > ROCKET_LIFE) return this.defeat()
+    if (this.thrown) { if (this.hitEnemies()) return this.defeat() }
+    else this.touchHurts()
+    if (this.age % 3 == 0) {                             // a puff of smoke behind
+      let [dx, , dz] = dir3(this.yaw)
+      bits.push({ x: this.x - dx * 0.5, y: this.y + 0.2, z: this.z - dz * 0.5, vx: 0, vy: 0.005, vz: 0,
+        c: 6, s: 0.15, life: 14, g: 0 })
+    }
+  }
+
+  defeat() {                                             // blow up
+    if (this.dead) return
+    this.dead = true
+    if (this.held) { this.carrier.held = null; this.release() }
+    sfx(S.BOOM)
+    entities.push(new Puff(this.x, this.y, this.z))
+    dustRing(this.x, this.y, this.z, 0.2, 14, 0.06)
+  }
+}
+
+// A launcher: fires a rocket the way its marker faces every LAUNCH_EVERY frames, while you're within
+// LAUNCH_RANGE. Solid, and too heavy to lift.
+class Launcher extends GameObject {
+  constructor(x, y, z, yaw) {
+    super(x, y, z, V.LAUNCHER)
+    this.yaw = yaw
+    this.hw = 0.5; this.h = 1; this.r = 0.5
+    this.solid = true
+    this.timer = LAUNCH_EVERY / 2
+  }
+  canPickUp() { return false }
+
+  update() {
+    super.update()                                       // it sits on the floor like anything else
+    if (--this.timer > 0) return
+    this.timer = LAUNCH_EVERY
+    if (dist(this.center(), player.center()) > LAUNCH_RANGE) return
+    let [dx, , dz] = dir3(this.yaw), out = this.hw + 0.35   // from just outside its mouth
+    entities.push(new Rocket(this.x + dx * out, this.y + 0.35, this.z + dz * out, this.yaw))
+    sfx(S.LAUNCH)
+    dustRing(this.x + dx * out, this.y + 0.3, this.z + dz * out, 0.1, 8, 0.03)
+  }
+}
+
 // ---------------------------------------------------------------- 7. scenery
 // A door in the hub: walk into it to play its level, once you have enough stars.
 class Door extends Entity {
-  constructor(x, y, z, index) {
+  constructor(x, y, z, yaw, index) {
     super(x, y, z)
+    this.yaw = yaw                                       // the marker's yaw points into the wall behind it
     this.index = index
     this.level = LEVELS[index]
     this.need = starsNeeded(index)
     this.near = false
   }
   get open() { return this.level && totalStars() >= this.need }
+  // a point in the door's own terms: how far to its side, and how far in (negative = in front)
+  local(x, z) {
+    let [fx, , fz] = dir3(this.yaw), dx = x - this.x, dz = z - this.z
+    return { side: abs(dx * fz - dz * fx), in: dx * fx + dz * fz }
+  }
+  // where you stand when you come back out of it
+  front() {
+    let [fx, , fz] = dir3(this.yaw)
+    return [this.x - fx * 2, this.z - fz * 2]
+  }
   update() {
-    let dx = abs(player.x - this.x), dz = abs(player.z - this.z)
-    this.near = dx < 1.5 && dz < 2.5
-    if (this.open && dx < 0.9 && dz < 0.6 && player.grounded) changeScene(() => enterLevel(this.index))
+    let p = this.local(player.x, player.z)
+    this.near = p.side < 1.5 && p.in > -2.5 && p.in < 1
+    if (this.open && p.side < 0.9 && abs(p.in) < 0.6 && player.grounded) changeScene(() => enterLevel(this.index))
   }
   draw() {
     if (!this.open) for (let c of [2, 13, 14]) pal(c, 5)   // locked: grey inside
-    vox(V.DOOR, this.x, this.y, this.z, 0, 0, 0, 2)
+    vox(V.DOOR, this.x, this.y, this.z, 0, this.yaw, 0, 2)
     pal()
   }
   drawHud() {
@@ -626,29 +770,32 @@ class Puff extends Entity {
 // ---------------------------------------------------------------- 8. helpers and game flow
 // Move a body (x, y, z at its feet; r; vx, vy, vz) through the level maps and solid objects, in
 // steps short enough that a fast body can't sink into a block. Velocity going into whatever it
-// touches is removed (so landing stops a fall and walls stop a throw).
+// touches is removed (so landing stops a fall and walls stop a throw). Returns { grounded, touched }:
+// standing on something, and touching anything at all (rockets blow up on that).
 function moveBody(b) {
   let steps = max(1, ceil(max(abs(b.vx), abs(b.vy), abs(b.vz)) / (b.r * 0.5)))
-  let grounded = false
+  let grounded = false, touched = false
   for (let i = 0; i < steps; i++) {
     let cx = b.x + b.vx / steps, cy = b.y + b.r + b.vy / steps, cz = b.z + b.vz / steps
     let [x, y, z, nx, ny, nz, standsOn] = mpush(levelMaps, cx, cy, cz, b.r)
     // judge the floor by what mpush says we stand on: against a wall, the overall push is
     // mostly sideways even while we stand on the ground
     if (standsOn >= 0) grounded = true
+    if (nx || ny || nz) touched = true
     stopInto(b, nx, ny, nz)
     for (let s of entities) {
       if (!s.solid || s == b || s.held) continue
       let push = pushOutOfBox(x, y, z, b.r, s)
       if (!push) continue
       ;[x, y, z, nx, ny, nz] = push
+      touched = true
       if (ny > 0.5) grounded = true
       stopInto(b, nx, ny, nz)
     }
     b.x = x; b.y = y - b.r; b.z = z
   }
   if (grounded && b.vy < 0) b.vy = 0
-  return { grounded }
+  return { grounded, touched }
 }
 
 // remove the part of b's velocity that goes against the push direction n
@@ -714,6 +861,9 @@ function loadScene(n) {
   levelMaps = s.maps
   entities = []
   talker = null
+  bits = []
+  camDefault = CAM_DEFAULT                             // a level's init() can change these
+  camZones = []
   for (let [v, x, y, z, yaw] of s.things) {
     if (v == V.HERO) player = new Player(x, y, z, yaw)
     else entities.push(spawn(v, x, y, z, yaw))
@@ -727,11 +877,13 @@ function spawn(v, x, y, z, yaw) {
   switch (v) {
     case V.STAR: return new Star(x, y, z)
     case V.COIN: return new FinishCoin(x, y, z)
-    case V.DOOR: return new Door(x, y, z, entities.filter(e => e instanceof Door).length)   // in marker order
+    case V.DOOR: return new Door(x, y, z, yaw, entities.filter(e => e instanceof Door).length)   // in marker order
     case V.BOX: return new Box(x, y, z)
     case V.ROCK: return new Rock(x, y, z)
     case V.CHICKEN_A: return new Chicken(x, y, z, yaw)
     case V.SIGN: return new Signpost(x, y, z, yaw)
+    case V.ROCKET: return new Rocket(x, y, z, yaw)
+    case V.LAUNCHER: return new Launcher(x, y, z, yaw)
     default: return new Decor(v, x, y, z, yaw)
   }
 }
@@ -743,12 +895,19 @@ function enterHub(fromLevel = -1) {
   menuitem(1)
   // coming back from a level: stand in front of its door
   let door = entities.find(e => e instanceof Door && e.index == fromLevel)
-  if (door) { player.x = door.x; player.z = door.z - 2; player.y = door.y; snapCamera() }
+  if (door) {
+    ;[player.x, player.z] = door.front()
+    player.y = door.y
+    player.facing = door.yaw + 0.5                     // facing away from the door
+    snapCamera()
+  }
 }
 
 function enterLevel(i) {
   level = i                                            // before loading: stars look up their level
   loadScene(LEVELS[i].scene)
+  LEVELS[i].init?.()                                   // the level's own setup: cameras and so on
+  snapCamera()
   mode = 'play'
   ticks = 0
   sfx(S.DOOR)
@@ -849,14 +1008,91 @@ function wrap(text, w) {
   return lines
 }
 
-// the camera eases after the player (slower up and down, so jumps don't jolt it)
+// ---- the camera (see CAM_DEFAULT for what a setting holds)
+function cameraDefault(setting) { camDefault = { ...CAM_DEFAULT, ...setting } }
+function cameraZone(from, to, setting) { camZones.push({ from, to, cam: { ...CAM_DEFAULT, ...setting } }) }
+
+// the setting where the player is: the last zone they're inside, or the scene's default
+function cameraHere() {
+  let p = player.center()
+  for (let i = camZones.length - 1; i >= 0; i--) {
+    let { from, to } = camZones[i]
+    if (p.x >= from[0] && p.x <= to[0] && p.y >= from[1] && p.y <= to[1] && p.z >= from[2] && p.z <= to[2])
+      return camZones[i].cam
+  }
+  return camDefault
+}
+
+// the yaw a setting wants now: fixed, or looking from the player toward its `around` point
+function cameraYaw(c) {
+  if (!c.around) return c.yaw
+  let dx = c.around[0] - player.x, dz = c.around[1] - player.z
+  return dx * dx + dz * dz < 0.25 ? cam.yaw : yaw_to(dx, dz)   // right on the point: keep looking the same way
+}
+
+// the camera eases after the player (slower up and down, so jumps don't jolt it), and turns to
+// the setting where the player is
 function updateCamera() {
-  let c = player.center()
+  let c = player.center(), want = cameraHere()
   cam.x += (c.x - cam.x) * 0.25
   cam.y += (c.y - cam.y) * 0.1
   cam.z += (c.z - cam.z) * 0.25
+  cam.yaw += angdiff(cam.yaw, cameraYaw(want)) * CAM_EASE
+  for (let k of ['height', 'dist', 'ahead']) cam[k] += (want[k] - cam[k]) * CAM_EASE
 }
-function snapCamera() { if (player) cam = player.center() }
+
+// jump the camera straight to the player and their setting (on a new scene, or a respawn)
+function snapCamera() {
+  if (!player) return
+  let want = cameraHere()
+  cam = { ...player.center(), yaw: cameraYaw(want), height: want.height, dist: want.dist, ahead: want.ahead }
+}
+
+function placeCamera() {
+  let [fx, , fz] = dir3(cam.yaw)
+  cam_set_pos([cam.x - fx * cam.dist, cam.y + cam.height, cam.z - fz * cam.dist])
+  cam_set_lookat([cam.x + fx * cam.ahead, cam.y, cam.z + fz * cam.ahead])
+}
+
+// The stick as a direction on the ground, turned to match the camera: up walks away from the
+// camera, right walks toward the right of the screen. [dx, dz] of length 1, or null if centered.
+function stickDir() {
+  let [sx, sy] = stick(0)
+  let len = dist([sx, sy], [0, 0])
+  if (len == 0) return null
+  sx /= len; sy /= len
+  let [fx, , fz] = dir3(cam.yaw)                         // forward; the screen's right is (-fz, fx)
+  return [-fz * sx - fx * sy, fx * sx - fz * sy]
+}
+
+// ---- dust (and smoke): little cubes that drift, fall and shrink away
+function updateBits() {
+  for (let b of bits) {
+    b.x += b.vx; b.y += b.vy; b.z += b.vz; b.vy -= b.g; b.life--
+    if (b.drag) { b.vx *= b.drag; b.vy *= b.drag; b.vz *= b.drag }
+  }
+  bits = bits.filter(b => b.life > 0)
+}
+function drawBits() { for (let b of bits) cube(b.x, b.y, b.z, b.s * min(1, b.life / 10), b.c) }
+
+// a few bits kicked up and back from a heel (feet at x, y, z, walking toward yaw `facing`)
+function kickDust(x, y, z, facing) {
+  let [bx, , bz] = dir3(facing)
+  for (let i = 0; i < 4; i++) {
+    bits.push({ x: x - bx * 0.2 + rnd(0.3) - 0.15, y: y + 0.05, z: z - bz * 0.2 + rnd(0.3) - 0.15,
+      vx: -bx * (0.02 + rnd(0.02)) + rnd(0.02) - 0.01, vy: 0.04 + rnd(0.04), vz: -bz * (0.02 + rnd(0.02)) + rnd(0.02) - 0.01,
+      c: 7, s: 0.13 + rnd(0.08), life: 20 + flr(rnd(10)), g: 0.006 })
+  }
+}
+
+// a ring of n bits puffing out along the floor from radius r round (x, y, z) at about `speed`
+function dustRing(x, y, z, r, n, speed) {
+  for (let i = 0; i < n; i++) {
+    let [dx, , dz] = dir3(i / n + rnd(0.5 / n)), sp = speed * (0.8 + rnd(0.4))
+    bits.push({ x: x + dx * r, y: y + 0.1, z: z + dz * r, vx: dx * sp, vy: 0.01 + rnd(0.02), vz: dz * sp,
+      c: 7, s: 0.15 + rnd(0.1), life: 16 + flr(rnd(10)), g: 0.002, drag: 0.88 })
+  }
+}
 
 // Scene changes fade out to black, switch, then fade back in. Both fades use freeze(), so the
 // game stands still while they run: freeze calls our function instead of _update each frame, and
@@ -909,6 +1145,7 @@ function _update() {
   for (let e of list) e.update()
   for (let e of list) e.updateLate()
   entities = entities.filter(e => !e.dead)
+  updateBits()
   updateTalk()
   updateCamera()
 }
@@ -917,15 +1154,13 @@ function _update() {
 function _draw() {
   bg(12)
   let title = mode == 'title'
-  if (title) cam_orbit([10.5, 2, 10.5], time() * 0.015, -0.1, 17)   // circling the hub
-  else {
-    cam_set_pos([cam.x, cam.y + 4, cam.z - 4])
-    cam_set_lookat([cam.x, cam.y, cam.z + 3])
-  }
+  if (title) cam_orbit([20.5, 2, 20.5], time() * 0.015, -0.1, 30)   // circling the hub
+  else placeCamera()
   outline(0)
   map(levelMaps)
   for (let e of entities) if (!(title && e == player)) e.draw()
   outline()
+  drawBits()
 
   // the HUD, in screen pixels (256 x 256)
   if (title) { drawTitle(); return drawFade() }
