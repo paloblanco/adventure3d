@@ -12,7 +12,7 @@ Walk around a hub and step through doors into levels. Each level ends at a big c
 
 - **Arrows / d-pad**: move
 - **Z or space (O)**: jump
-- **X**: spin. Spin next to something to lift it over your head. Press X again to throw it: hold a direction to toss it that way, or no direction to slam it down under you and pop up (a makeshift double jump). One spin in mid-air also gives you a little lift.
+- **X**: spin. Spin next to something to lift it over your head. Jump while spinning on the ground for a high jump (3 blocks up). Press X again to throw it: hold a direction to toss it that way, or no direction to slam it down under you and pop up (a makeshift double jump). One spin in mid-air also gives you a little lift.
 
 ## Things
 

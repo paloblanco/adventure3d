@@ -26,6 +26,9 @@ const MAX_FALL = 0.35
 const GLIDE_FALL = 0.035       // fastest fall while gliding with a chicken
 const SPIN_FRAMES = 20
 const SPIN_BOOST = 0.12        // upward speed from the first mid-air spin
+const HIGH_JUMP = 0.26         // takeoff speed of a jump started while spinning on the ground (clears 3 blocks)
+const HIGH_JUMP_AIR = 0.7      // share of your normal sideways speed during a high jump
+const SPIN_RING = 1.2          // how far out the spin's ring of sparkles reaches
 const THROW_POP = 0.2          // upward speed from slamming a held object down
 const PICK_RANGE = 1.2         // how close (center to center) a spin reaches
 const HURT_FRAMES = 60         // blinking, unhurtable time after a hit
@@ -67,7 +70,7 @@ const LEVELS = [
   { name: 'chicken coop', scene: 2 },
   { name: 'spiral tower', scene: 3, init() {
     cameraDefault({ yaw: 0.125 })                                  // at an angle, for a change
-    cameraZone([4, 0, 12], [22, 30, 30], { around: [13, 21], dist: 6, height: 3, ahead: 2 })   // circling the tower
+    cameraZone([2, 0, 7], [26, 40, 31], { around: [14, 18], dist: 3.5, height: 3.5, ahead: 2 })   // circling the tower
   } },
   { name: 'rocket range', scene: 4 },
   { name: 'level 5', scene: 5 },
@@ -154,6 +157,7 @@ class Player extends Entity {
     this.spin = 0                  // spin frames left
     this.airSpinUsed = false
     this.airJumps = 0              // extra jumps used since leaving the ground
+    this.highJump = false          // in a high jump (spin, then jump): slower sideways, no spin lift
     this.hurtTimer = 0
     this.start = [x, y, z, yaw]
     // animation only
@@ -178,7 +182,7 @@ class Player extends Entity {
 
   walkInput() {
     let d = stickDir()                                   // relative to the camera
-    let speed = MOVE_SPEED * this.mods.speed
+    let speed = MOVE_SPEED * this.mods.speed * (this.highJump ? HIGH_JUMP_AIR : 1)
     this.vx = d ? d[0] * speed : 0
     this.vz = d ? d[1] * speed : 0
 
@@ -200,10 +204,12 @@ class Player extends Entity {
     if (!btnp(4)) return
     let m = this.mods
     if (this.grounded) {
-      this.vy = JUMP * m.jump
-      sfx(S.JUMP)
-      this.sqV += 0.12                                   // takeoff pop
-      dustRing(this.x, this.y, this.z, 0.3, 10, 0.05)
+      this.highJump = this.spinning                      // jumping out of a spin: a high jump
+      this.vy = (this.highJump ? HIGH_JUMP : JUMP) * m.jump
+      if (this.highJump) this.airSpinUsed = true         // a spin in the air won't lift you further
+      sfx(this.highJump ? S.POWERUP : S.JUMP)
+      this.sqV += this.highJump ? 0.2 : 0.12             // takeoff pop
+      dustRing(this.x, this.y, this.z, 0.3, this.highJump ? 16 : 10, this.highJump ? 0.08 : 0.05)
     } else if (this.airJumps < m.airJumps) {             // a double jump (holding a chicken)
       this.airJumps++
       this.vy = JUMP * m.jump * 0.9
@@ -220,6 +226,11 @@ class Player extends Entity {
     if (this.spinning) {
       this.spin--
       if (!this.held) this.tryPickUp()
+      if (this.spin % 2 == 0) {                          // a trail of sparkles flung off the spin
+        let [dx, , dz] = dir3(rnd(1))
+        bits.push({ x: this.x + dx * 0.7, y: this.y + 0.2 + rnd(0.8), z: this.z + dz * 0.7,
+          vx: dx * 0.04, vy: 0.02, vz: dz * 0.04, c: 7, s: 0.1, life: 20, g: 0 })
+      }
     }
   }
 
@@ -267,7 +278,7 @@ class Player extends Entity {
     this.vyPre = this.vy
     let was = this.grounded
     this.grounded = moveBody(this).grounded
-    if (this.grounded) { this.airSpinUsed = false; this.airJumps = 0 }
+    if (this.grounded) { this.airSpinUsed = false; this.airJumps = 0; this.highJump = false }
     if (this.grounded && !was && this.vyPre < -0.05) this.land(-this.vyPre)
   }
 
@@ -313,6 +324,12 @@ class Player extends Entity {
       let sq = 1 - 2 * this.spin * t / (SPIN_FRAMES * SPIN_FRAMES)
       let sqw = 1 / sqrt(sq)
       vox(V.HERO_STEP_A, this.x, cy, this.z, 0, this.facing + 0.1 * t, 0, sqw, sq, sqw)
+      // five sparkles circle you the way you turn, a bit slower than you do
+      let f = t / SPIN_FRAMES, r = sparkleRadius(f)
+      for (let i = 0; i < 5; i++) {
+        let [dx, , dz] = dir3(i / 5 + this.facing + 0.08 * t)
+        cube(this.x + dx * r, cy + 0.1 + 0.15 * sin(i / 5 + f), this.z + dz * r, 0.16 * min(1, r / 0.5 + 0.2), 7)
+      }
       return
     }
     // walk cycle 1, 0, 2, 0 with a little hop, sway and squash (see gait)
@@ -324,6 +341,19 @@ class Player extends Entity {
     let sqw = 1 / sqrt(sq)                               // keep the volume
     vox(frame, this.x, cy + g.hop, this.z, 0, this.facing + g.sway, -this.lean, sqw, sq, sqw)
   }
+}
+
+// How far the spin's sparkles are from you, f from 0 (spin starts) to 1 (ends): they burst out,
+// overshoot a little and settle, hold there, then zip back in (the observatory's spin ring).
+function sparkleRadius(f) {
+  const OUT = 0.4, IN = 0.72
+  if (f < OUT) {
+    let t = f / OUT - 1, c = 2.2
+    return SPIN_RING * (1 + (c + 1) * t * t * t + c * t * t)
+  }
+  if (f < IN) return SPIN_RING
+  let t = (f - IN) / (1 - IN)
+  return SPIN_RING * (1 - t * t * t)
 }
 
 // A walk cycle, shared by the hero and the chicken. From a step counter (frames spent walking) and
@@ -443,6 +473,7 @@ class GameObject extends Entity {
       this.y = p.y
       this.vy = 0
       p.y += this.h
+      this.landDust(0.25)                                // as if it had dropped from up high
     } else {
       this.y = p.y - this.h
       this.vy = -0.2
@@ -451,6 +482,9 @@ class GameObject extends Entity {
   }
 
   land() { this.thrown = false }   // a throw just ended
+
+  // a puff of dust round it, bigger for a harder landing (speed: how fast it was falling)
+  landDust(speed) { dustRing(this.x, this.y, this.z, this.hw, 10 + flr(speed * 20), 0.03 + speed * 0.2) }
 
   // knocked out (enemies) or lost: subclasses decide
   defeat() {}
@@ -466,8 +500,7 @@ class GameObject extends Entity {
     this.vy = max(this.vy - GRAVITY, -MAX_FALL)
     let was = this.grounded, fall = this.vy
     this.grounded = moveBody(this).grounded
-    if (this.grounded && !was && fall < -0.06)           // landed: a puff of dust round it
-      dustRing(this.x, this.y, this.z, this.hw, 10, 0.03 + -fall * 0.2)
+    if (this.grounded && !was && fall < -0.06) this.landDust(-fall)
     if (this.grounded) {
       if (this.thrown) this.land()
       this.vx *= 0.7; this.vz *= 0.7                     // friction
