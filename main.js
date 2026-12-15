@@ -8,7 +8,7 @@
 // How the code is laid out:
 //   1. tuning numbers          5. collectibles: Star, FinishCoin
 //   2. asset numbers           6. objects: GameObject, Box, Rock, Chicken
-//   3. levels                  7. scenery: Door, Decor, Puff
+//   3. levels and signs        7. scenery: Door, Signpost, Decor, Puff
 //   4. Entity and Player       8. physics helpers, game flow, save data, _init/_update/_draw
 //
 // Everything in a level is an Entity in the `entities` list. Each frame calls updateEarly() on
@@ -33,17 +33,20 @@ const FALL_OUT_Y = -3          // below this you (or an object) are lost
 const CHICKEN_SPEED = 0.04
 const DIZZY_FRAMES = 90        // a thrown chicken is harmless this long after landing
 const FADE_FRAMES = 20         // scene changes: this long to black, and this long back
-const DONE_FRAMES = 200        // how long the "level complete" screen stays up
+const DONE_MIN_FRAMES = 15     // the "level complete" screen shows at least this long before X/O continues
+const GRAB_FRAMES = 6          // a picked-up object takes this long to rise onto your head
+const TALK_NEAR = 1.5          // a sign starts talking when you come this close...
+const TALK_FAR = 3             // ...and stops when you go this far away
 const STARS_PER_DOOR = 3       // each level needs this many more stars than the last
 
 // ---------------------------------------------------------------- 2. asset numbers
 const V = {                    // vox models (also the scene markers' numbers)
   HERO: 0, HERO_STEP_A: 1, HERO_STEP_B: 2, CHICKEN_A: 3, CHICKEN_B: 4,
-  STAR: 5, COIN: 6, DOOR: 7, TREE: 8, BOX: 9, ROCK: 10, SHADOW: 11,
+  STAR: 5, COIN: 6, DOOR: 7, TREE: 8, BOX: 9, ROCK: 10, SHADOW: 11, SIGN: 12,
 }
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
-  SPIN: 13, GRAB: 14, THROW: 15, CLUCK: 16, POOF: 17, STAR: 18, FLAP: 19, DOOR: 20,
+  SPIN: 13, GRAB: 14, THROW: 15, CLUCK: 16, POOF: 17, STAR: 18, FLAP: 19, DOOR: 20, BLIP: 21,
 }
 const T = { LAVA: 10, BOUNCE: 15 }   // tiles with an effect when you stand on them
 
@@ -56,14 +59,26 @@ const LEVELS = [
 ]
 function starsNeeded(i) { return i * STARS_PER_DOOR }   // level 1 needs 0, level 2 needs 3, ...
 
+// What the signposts say. A sign marker's yaw (in the Scene tab) picks its line: yaw 0 says the
+// first, yaw 1 the second, and so on. Words wrap to fit the box.
+const SIGN_LINES = [
+  "Welcome! Walk into a door to play its level. Each door needs 3 more stars than the last one.",
+  "Press X to spin. Spin next to something to lift it, then press X again to throw it.",
+  "Throw with no direction to slam it down under you and bounce up. Try it at the top of a jump!",
+  "Chickens peck! Spin into one to grab it. While you hold it you can jump twice, and hold jump to glide.",
+]
+
 // game state
 let entities = []      // everything in the current scene, the player first
 let player = null
 let levelMaps = []     // the scene's maps: drawn, and the ground everything stands on
 let level = -1         // index into LEVELS, or -1 in the hub
-let mode = 'play'      // 'play', or 'done' while the level-complete screen shows
+let mode = 'title'     // 'title', 'play', or 'done' while the level-complete screen shows
 let ticks = 0          // frames since the level started
-let doneTimer = 0
+let doneTimer = 0      // frames the level-complete screen has been up
+let menu = 0           // on the title, with a game saved: 0 continue, 1 new game
+let talker = null      // the signpost talking now
+let talkT = 0          // frames since it started: its words appear a letter a frame
 let fade = 0           // 0 = clear, 1 = black: how far the screen is covered (see fadeOut/fadeIn)
 let result = null      // { secs, best, newBest } for the level-complete screen
 let cam = { x: 0, y: 0, z: 0 }   // the point the camera follows (eases toward the player)
@@ -253,20 +268,30 @@ class Player extends Entity {
       vox(V.HERO_STEP_A, this.x, cy, this.z, 0, this.facing + 0.1 * t, 0, sqw, sq, sqw)
       return
     }
-    // walk cycle 1, 0, 2, 0 with a little hop, sway and squash
+    // walk cycle 1, 0, 2, 0 with a little hop, sway and squash (see gait)
     let freq = 6
     let frame = !this.grounded ? V.HERO_STEP_A
       : this.walk == 0 ? V.HERO : [V.HERO_STEP_A, V.HERO, V.HERO_STEP_B, V.HERO][flr(this.walk / freq) % 4]
-    let yaw = this.grounded ? this.facing + 0.05 * sin(this.walk / (4 * freq)) : this.facing
-    let u = (this.walk % (freq * 2)) / (freq * 2)
-    let cycle = u * (1 - u)
-    let sq = 1
-    if (this.grounded && this.walk > 0) sq = 1 + 0.1 * cycle - 0.1 * Math.exp(-u * 9)
-    sq = max(0.5, sq + this.sqY)
+    let g = this.grounded ? gait(this.walk, freq) : STILL
+    let sq = max(0.5, g.sq + this.sqY)
     let sqw = 1 / sqrt(sq)                               // keep the volume
-    vox(frame, this.x, cy + (this.grounded ? 0.5 * cycle : 0), this.z, 0, yaw, -this.lean, sqw, sq, sqw)
+    vox(frame, this.x, cy + g.hop, this.z, 0, this.facing + g.sway, -this.lean, sqw, sq, sqw)
   }
 }
+
+// A walk cycle, shared by the hero and the chicken. From a step counter (frames spent walking) and
+// the frames per step: how far to sway the yaw, how high to hop, and the vertical squash (1 = none).
+function gait(walk, freq) {
+  if (walk == 0) return STILL
+  let u = (walk % (freq * 2)) / (freq * 2)               // 0 to 1 through each pair of steps
+  let cycle = u * (1 - u)
+  return {
+    sway: 0.05 * sin(walk / (4 * freq)),
+    hop: 0.5 * cycle,
+    sq: 1 + 0.1 * cycle - 0.1 * Math.exp(-u * 9),       // a quick squash as each foot lands
+  }
+}
+const STILL = { sway: 0, hop: 0, sq: 1 }
 
 // ---------------------------------------------------------------- 5. collectibles
 // Things you touch to collect. Subclasses decide what collecting does.
@@ -347,6 +372,8 @@ class GameObject extends Entity {
     this.carrier = carrier
     this.thrown = false
     this.vx = this.vy = this.vz = 0
+    this.grabFrom = [this.x, this.y, this.z]             // it rises from here onto the head
+    this.grabT = 0
   }
   release() { this.carrier = null }
 
@@ -413,8 +440,13 @@ class GameObject extends Entity {
 
   updateLate() {
     if (!this.held) return
-    let c = this.carrier                                 // ride on the carrier's head
-    this.x = c.x; this.y = c.y + c.height; this.z = c.z
+    let c = this.carrier                                 // ride on the carrier's head...
+    let at = [c.x, c.y + c.height, c.z]
+    if (this.grabT < GRAB_FRAMES) {                      // ...after rising there over GRAB_FRAMES
+      let u = ++this.grabT / GRAB_FRAMES
+      at = lerp(this.grabFrom, at, u * u * (3 - 2 * u))  // eased in and out
+    }
+    ;[this.x, this.y, this.z] = at
     this.yaw = c.facing
   }
 
@@ -458,6 +490,7 @@ class Chicken extends GameObject {
     this.enemy = true
     this.throwLift = 0.12
     this.dizzy = 0
+    this.walk = 0                                        // walk-cycle counter, for the animation
   }
   get holdMods() { return { speed: 1, jump: 1, airJumps: 1, glide: true } }
 
@@ -471,8 +504,10 @@ class Chicken extends GameObject {
 
   update() {
     if (this.held) return
+    let walking = this.dizzy == 0 && this.grounded && !this.thrown
     if (this.dizzy > 0) this.dizzy--
-    else if (this.grounded && !this.thrown) this.patrol()
+    if (walking) this.patrol()
+    this.walk = walking ? this.walk + 1 : 0
     super.update()
     if (this.dizzy == 0 && !this.thrown) this.pecks()
   }
@@ -497,10 +532,18 @@ class Chicken extends GameObject {
 
   draw() {
     if (!this.held) drawShadow(this.x, this.y, this.z, 0.7)
-    let flapping = this.held ? !player.grounded : !this.grounded || this.dizzy == 0
-    let frame = flapping ? V.CHICKEN_A + flr(time() * 8) % 2 : V.CHICKEN_A
-    let yaw = this.dizzy > 0 ? this.yaw + time() * 2 : this.yaw
-    vox(frame, this.x, this.y, this.z, 0, yaw, 0, this.scale)
+    let freq = 5
+    let g = gait(this.walk, freq)                        // sway, hop and squash like the hero
+    let frame = this.walk > 0 ? V.CHICKEN_A + flr(this.walk / freq) % 2 : V.CHICKEN_A
+    let yaw = this.yaw + g.sway, sq = g.sq
+    if (this.held) {                                     // struggling to get away: wobbly squash, wriggling
+      sq = 1 + 0.12 * sin(time() * 5) + 0.05 * sin(time() * 13)
+      yaw += 0.04 * sin(time() * 7)
+    }
+    if (this.held ? !player.grounded : !this.grounded) frame = V.CHICKEN_A + flr(time() * 8) % 2   // flapping
+    if (this.dizzy > 0) yaw = this.yaw + time() * 2
+    let w = this.scale / sqrt(sq)                        // keep the volume
+    vox(frame, this.x, this.y + g.hop * 0.6, this.z, 0, yaw, 0, w, this.scale * sq, w)
   }
 }
 
@@ -534,6 +577,31 @@ class Door extends Entity {
     let found = (progress.stars[this.level.scene] || []).length
     printc(`stars found ${found}` + (best ? `   best ${best.toFixed(1)}s` : ''), 214, 7, 0)
   }
+}
+
+// A signpost: stands in place, bobbing a little to catch your eye, and talks when you come close.
+// Its words (SIGN_LINES, picked by the marker's yaw) appear a letter a frame in a box at the bottom.
+// It can't be picked up. Only one sign talks at a time: the global `talker`.
+class Signpost extends Entity {
+  constructor(x, y, z, yaw) {
+    super(x, y, z)
+    this.line = max(0, Math.round(yaw))
+  }
+  get text() { return SIGN_LINES[this.line] || '' }
+  distTo() { return dist([player.x, player.z], [this.x, this.z]) }
+  update() {
+    let d = this.distTo(), dy = abs(player.y - this.y)
+    if (talker == this && (d > TALK_FAR || dy > 3)) talker = null
+    let closer = !talker || d < talker.distTo()
+    if (talker != this && d < TALK_NEAR && dy < 2 && closer) { talker = this; talkT = 0 }
+  }
+  draw() {
+    drawShadow(this.x, this.y, this.z, 0.8)
+    let sq = 1 + 0.07 * sin(time() * 0.9)                // stretch and squash in place
+    let w = 1.3 / sqrt(sq)
+    vox(V.SIGN, this.x, this.y, this.z, 0, 0, 0, w, 1.3 * sq, w)
+  }
+  drawHud() { if (talker == this) drawTextBox('Sign', this.text, talkT, 9) }
 }
 
 // Any marker without a class of its own: drawn as it is (trees and other scenery).
@@ -645,6 +713,7 @@ function loadScene(n) {
   let s = scene_load(n)
   levelMaps = s.maps
   entities = []
+  talker = null
   for (let [v, x, y, z, yaw] of s.things) {
     if (v == V.HERO) player = new Player(x, y, z, yaw)
     else entities.push(spawn(v, x, y, z, yaw))
@@ -662,6 +731,7 @@ function spawn(v, x, y, z, yaw) {
     case V.BOX: return new Box(x, y, z)
     case V.ROCK: return new Rock(x, y, z)
     case V.CHICKEN_A: return new Chicken(x, y, z, yaw)
+    case V.SIGN: return new Signpost(x, y, z, yaw)
     default: return new Decor(v, x, y, z, yaw)
   }
 }
@@ -694,8 +764,40 @@ function finishLevel() {
   saveProgress()
   result = { secs, best: progress.best[scene], newBest }
   mode = 'done'
-  doneTimer = DONE_FRAMES
+  doneTimer = 0
   sfx(S.WIN)
+}
+
+// the level-complete screen: after DONE_MIN_FRAMES, X or O goes back to the hub
+function updateDone() {
+  doneTimer++
+  if (doneTimer >= DONE_MIN_FRAMES && (btnp(4) || btnp(5))) {
+    sfx(S.START)
+    changeScene(() => enterHub(level))
+  }
+}
+
+// The title: the hub turning slowly behind the name. With a game saved, up/down picks Continue or
+// New game (which wipes the save); X or O starts.
+function updateTitle() {
+  if (hasSave() && (btnp(2) || btnp(3))) { menu = 1 - menu; sfx(S.STEP) }
+  if (btnp(4) || btnp(5)) {
+    let wipe = !hasSave() || menu == 1
+    sfx(S.START)
+    changeScene(() => { if (wipe) newGame(); enterHub() })   // wiped behind the black, not on screen
+  }
+}
+
+function drawTitle() {
+  printc('adventure3d', 56, 7, 0, 3)
+  printc('a game about picking things up', 92, 10, 0)
+  if (hasSave()) {
+    let items = [`continue  (${totalStars()} stars)`, 'new game']
+    items.forEach((t, i) => {
+      let sel = i == menu
+      printc((sel ? '> ' : '') + t + (sel ? ' <' : ''), 192 + i * 14, sel ? 10 : 6, 0)
+    })
+  } else if (time() % 1 < 0.6) printc('press x to start', 200, 7, 0)
 }
 
 // save data
@@ -709,6 +811,43 @@ function totalStars() {
   return n
 }
 function saveProgress() { save(progress) }
+function hasSave() { return totalStars() > 0 || Object.keys(progress.best).length > 0 }
+function newGame() {                                   // wipe the save
+  progress = { stars: {}, best: {} }
+  saveProgress()
+}
+
+// the sign that's talking: one more letter each frame, with a blip every 6 letters
+function updateTalk() {
+  if (!talker) return
+  talkT++
+  let text = talker.text
+  if (talkT <= text.length && talkT % 6 == 0 && text[talkT - 1] != ' ') sfx(S.BLIP)
+}
+
+// a text box at the bottom of the screen with a name tag; shows the first n letters of text
+function drawTextBox(name, text, n, c) {
+  let lines = wrap(text, 32), y0 = 236 - lines.length * 11 - 8
+  rectfill(10, y0, 245, 238, 1); rect(10, y0, 245, 238, c)
+  let tagW = textw(name) + 5
+  rectfill(16, y0 - 6, 16 + tagW, y0 + 4, 1); rect(16, y0 - 6, 16 + tagW, y0 + 4, c)
+  print(name, 19, y0 - 4, c)
+  for (let i = 0; i < lines.length && n > 0; i++) {
+    print(lines[i].slice(0, n), 16, y0 + 8 + i * 11, 7)
+    n -= lines[i].length + 1
+  }
+}
+
+// words wrapped into lines of at most w characters
+function wrap(text, w) {
+  let lines = ['']
+  for (let word of text.split(' ')) {
+    let cur = lines[lines.length - 1]
+    if (cur.length && cur.length + 1 + word.length > w) lines.push(word)
+    else lines[lines.length - 1] = cur ? cur + ' ' + word : word
+  }
+  return lines
+}
 
 // the camera eases after the player (slower up and down, so jumps don't jolt it)
 function updateCamera() {
@@ -754,16 +893,15 @@ function _init() {
   let data = load()
   if (data) progress = data
   progress.stars ??= {}; progress.best ??= {}
-  enterHub()
+  enterHub()                                           // the title shows the hub behind it
+  mode = 'title'
   fadeIn()
   music(0)
 }
 
 function _update() {
-  if (mode == 'done') {
-    if (--doneTimer == 0) changeScene(() => enterHub(level))
-    return
-  }
+  if (mode == 'title') return updateTitle()
+  if (mode == 'done') return updateDone()
   if (level >= 0) ticks++
   // copy the list: entities may add things (puffs) while it runs
   let list = entities.slice()
@@ -771,20 +909,26 @@ function _update() {
   for (let e of list) e.update()
   for (let e of list) e.updateLate()
   entities = entities.filter(e => !e.dead)
+  updateTalk()
   updateCamera()
 }
 
 
 function _draw() {
   bg(12)
-  cam_set_pos([cam.x, cam.y + 4, cam.z - 4])
-  cam_set_lookat([cam.x, cam.y, cam.z + 3])
+  let title = mode == 'title'
+  if (title) cam_orbit([10.5, 2, 10.5], time() * 0.015, -0.1, 17)   // circling the hub
+  else {
+    cam_set_pos([cam.x, cam.y + 4, cam.z - 4])
+    cam_set_lookat([cam.x, cam.y, cam.z + 3])
+  }
   outline(0)
   map(levelMaps)
-  for (let e of entities) e.draw()
+  for (let e of entities) if (!(title && e == player)) e.draw()
   outline()
 
   // the HUD, in screen pixels (256 x 256)
+  if (title) { drawTitle(); return drawFade() }
   for (let e of entities) e.drawHud()
   if (level < 0) {
     print(`stars ${totalStars()}`, 4, 4, 10, 0)
@@ -799,6 +943,7 @@ function _draw() {
   if (mode == 'done') {
     printc('COIN GET!', 90, 10, 0, 3)
     printc(`time ${result.secs.toFixed(1)}s` + (result.newBest ? '   new best!' : `   best ${result.best.toFixed(1)}s`), 126, 7, 0)
+    if (doneTimer >= DONE_MIN_FRAMES && time() % 1 < 0.6) printc('press x or o to continue', 160, 7, 0)
   }
   drawFade()
 }
