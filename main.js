@@ -27,10 +27,10 @@ const GLIDE_FALL = 0.035       // fastest fall while gliding with a chicken
 const SPIN_FRAMES = 20
 const SPIN_BOOST = 0.12        // upward speed from the first mid-air spin
 const HIGH_JUMP = 0.26         // takeoff speed of a jump started while spinning on the ground (clears 3 blocks)
-const HIGH_JUMP_AIR = 0.7      // share of your normal sideways speed during a high jump
-const SPIN_RING = 1.2          // how far out the spin's ring of sparkles reaches
+const HIGH_JUMP_AIR = 0.5      // share of your normal sideways speed during a high jump
+const SPIN_RING = 1.0          // how far out the spin's ring of sparkles reaches
 const THROW_POP = 0.2          // upward speed from slamming a held object down
-const PICK_RANGE = 1.2         // how close (center to center) a spin reaches
+const PICK_RANGE = 1.5         // how close (center to center) a spin reaches
 const HURT_FRAMES = 60         // blinking, unhurtable time after a hit
 const FALL_OUT_Y = -3          // below this you (or an object) are lost
 const CHICKEN_SPEED = 0.04
@@ -45,6 +45,7 @@ const ROCKET_THROW_SPEED = 0.16
 const ROCKET_LIFE = 7 * 60     // frames a rocket flies before it blows up
 const LAUNCH_EVERY = 180       // frames between a launcher's rockets
 const LAUNCH_RANGE = 18        // launchers only fire with you this close
+const MOVE_MAP_FRAMES = 60     // frames a moving map (drawbridge, door) takes to open or close
 const CAM_EASE = 0.08          // how quickly the camera turns to a new setting (share of the way per frame)
 const STARS_PER_DOOR = 3       // each level needs this many more stars than the last
 
@@ -52,14 +53,15 @@ const STARS_PER_DOOR = 3       // each level needs this many more stars than the
 const V = {                    // vox models (also the scene markers' numbers)
   HERO: 0, HERO_STEP_A: 1, HERO_STEP_B: 2, CHICKEN_A: 3, CHICKEN_B: 4,
   STAR: 5, COIN: 6, DOOR: 7, TREE: 8, BOX: 9, ROCK: 10, SHADOW: 11, SIGN: 12,
-  ROCKET: 13, LAUNCHER: 14,
+  ROCKET: 13, LAUNCHER: 14, BUTTON: 15,
 }
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
   SPIN: 13, GRAB: 14, THROW: 15, CLUCK: 16, POOF: 17, STAR: 18, FLAP: 19, DOOR: 20, BLIP: 21,
-  LAUNCH: 22, BOOM: 23,
+  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25,
 }
-const T = { LAVA: 10, BOUNCE: 15 }   // tiles with an effect when you stand on them
+const T = { WATER: 7, LAVA: 10, BOUNCE: 15 }   // tiles with an effect when you stand on them
+const HURTS = [T.WATER, T.LAVA]                  // tiles that send you (or an object) back
 
 // ---------------------------------------------------------------- 3. levels
 // The hub is scene 0. Its door markers are the levels, in marker order: the first door is LEVELS[0].
@@ -73,7 +75,10 @@ const LEVELS = [
     cameraZone([2, 0, 7], [26, 40, 31], { around: [14, 18], dist: 3.5, height: 3.5, ahead: 2 })   // circling the tower
   } },
   { name: 'rocket range', scene: 4 },
-  { name: 'level 5', scene: 5 },
+  { name: 'drawbridge', scene: 5, init() {
+    // the scene places "bridge" raised; button 0 lowers it
+    moveMap('bridge', { angle: [-0.25, 0, 0] }, { angle: [0, 0, 0] }, () => buttonDown(0))
+  } },
   { name: 'level 6', scene: 6 },
   { name: 'level 7', scene: 7 },
   { name: 'level 8', scene: 8 },
@@ -102,6 +107,13 @@ const LEVELS = [
 // In a level's init(): cameraDefault(setting) for the whole level, and cameraZone(from, to, setting)
 // for a box [x, y, z] to [x, y, z] where a different camera takes over (the last zone listed wins).
 const CAM_DEFAULT = { yaw: 0, height: 4, dist: 4, ahead: 3 }
+
+// Buttons and moving maps, also for a level's init():
+//   buttonDown(id)   true while any button with that id is pressed (a button marker's yaw is its id)
+//   moveMap(name, from, to, when)   the scene's map placement called `name` (name it in the Scene
+//     tab) moves from the pose `from` to `to` while when() is true, and back while it isn't, over
+//     MOVE_MAP_FRAMES. A pose is { pos: [x, y, z], angle: [pitch, yaw, roll] }; leave either out to
+//     keep it where the scene put it. Make `from` match where the scene places it.
 function starsNeeded(i) { return i * STARS_PER_DOOR }   // level 1 needs 0, level 2 needs 3, ...
 
 // What the signposts say. A sign marker's yaw (in the Scene tab) picks its line: yaw 0 says the
@@ -111,6 +123,7 @@ const SIGN_LINES = [
   "Press X to spin. Spin next to something to lift it, then press X again to throw it.",
   "Throw with no direction to slam it down under you and bounce up. Try it at the top of a jump!",
   "Chickens peck! Spin into one to grab it. While you hold it you can jump twice, and hold jump to glide.",
+  "A button stays down only while something sits on it. Can you keep this one pressed?",
 ]
 
 // game state
@@ -129,6 +142,7 @@ let result = null      // { secs, best, newBest } for the level-complete screen
 let cam = { x: 0, y: 0, z: 0, ...CAM_DEFAULT }   // the point it follows (easing after the player) and its setting now
 let camDefault = CAM_DEFAULT   // this scene's camera (see cameraDefault)
 let camZones = []              // this scene's camera zones: { from, to, cam }
+let namedMaps = {}             // this scene's named map placements: { name: map number }
 let bits = []                  // dust and smoke: { x, y, z, vx, vy, vz, c, s, life, g, drag }
 let progress = { stars: {}, best: {} }   // saved: stars found and best times, by scene number
 
@@ -290,7 +304,7 @@ class Player extends Entity {
 
   checkFloor() {
     let t = tileAt(this.x, this.y - 0.1, this.z)
-    if (this.grounded && t == T.LAVA) return this.hurt()
+    if (this.grounded && HURTS.includes(t)) return this.hurt()
     if (this.grounded && t == T.BOUNCE) { this.vy = 0.32; sfx(S.POWERUP) }
     if (this.y < FALL_OUT_Y) this.hurt()
   }
@@ -506,8 +520,8 @@ class GameObject extends Entity {
       this.vx *= 0.7; this.vz *= 0.7                     // friction
     }
     if (this.thrown) this.hitEnemies()
-    let lava = this.grounded && tileAt(this.x, this.y - 0.1, this.z) == T.LAVA
-    if (this.y < FALL_OUT_Y || lava) this.respawn()
+    let sunk = this.grounded && HURTS.includes(tileAt(this.x, this.y - 0.1, this.z))
+    if (this.y < FALL_OUT_Y || sunk) this.respawn()
   }
 
   // knock out any enemy it's touching (while thrown); true if it hit one
@@ -713,6 +727,56 @@ class Launcher extends GameObject {
   }
 }
 
+// A button on the floor: pressed while you or any object (not held) rests on it, popping back up when
+// they leave. Its marker's yaw is its id, for buttonDown(id). Can't be picked up, doesn't get in
+// the way, and stays where its marker puts it.
+class Button extends GameObject {
+  constructor(x, y, z, yaw) {
+    super(x, y, z, V.BUTTON)
+    this.id = max(0, Math.round(yaw))
+    this.hw = 0.5; this.h = 0.25; this.r = 0.3
+    this.pressed = false
+  }
+  canPickUp() { return false }
+
+  // is something resting on the plate? (at about its height, and covering it at least half its own width)
+  restingOn(e) {
+    let reach = this.hw + (e.hw ?? 0.2) * 0.5
+    return abs(e.x - this.x) < reach && abs(e.z - this.z) < reach && abs(e.y - this.y) < 0.4
+  }
+
+  update() {                                           // fixed to the floor: no physics of its own
+    let now = (player.grounded && this.restingOn(player)) ||
+      entities.some(e => e instanceof GameObject && e != this && !e.held && e.grounded && this.restingOn(e))
+    if (now != this.pressed) sfx(S.CLICK)
+    this.pressed = now
+  }
+
+  draw() { vox(this.model, this.x, this.y, this.z, 0, 0, 0, 1, this.pressed ? 0.4 : 1, 1) }
+}
+
+// A map of the scene moving between two poses (see moveMap): t runs 0 (from) to 1 (to).
+class MapMover extends Entity {
+  constructor(m, from, to, when) {
+    super(0, 0, 0)
+    this.m = m; this.from = from; this.to = to; this.when = when
+    this.t = 0
+    this.place()
+  }
+  update() {
+    let goal = this.when() ? 1 : 0
+    if (goal == this.t) return
+    if (this.t == 0 || this.t == 1) sfx(S.BRIDGE)      // starting to move
+    this.t = mid(this.t - 1 / MOVE_MAP_FRAMES, goal, this.t + 1 / MOVE_MAP_FRAMES)
+    this.place()
+  }
+  place() {
+    let u = this.t * this.t * (3 - 2 * this.t)          // eased at both ends
+    if (this.from.pos) map_set_pos(this.m, lerp(this.from.pos, this.to.pos, u))
+    if (this.from.angle) map_set_angle(this.m, lerp(this.from.angle, this.to.angle, u))
+  }
+}
+
 // ---------------------------------------------------------------- 7. scenery
 // A door in the hub: walk into it to play its level, once you have enough stars.
 class Door extends Entity {
@@ -895,6 +959,7 @@ function loadScene(n) {
   entities = []
   talker = null
   bits = []
+  namedMaps = s.named
   camDefault = CAM_DEFAULT                             // a level's init() can change these
   camZones = []
   for (let [v, x, y, z, yaw] of s.things) {
@@ -917,6 +982,7 @@ function spawn(v, x, y, z, yaw) {
     case V.SIGN: return new Signpost(x, y, z, yaw)
     case V.ROCKET: return new Rocket(x, y, z, yaw)
     case V.LAUNCHER: return new Launcher(x, y, z, yaw)
+    case V.BUTTON: return new Button(x, y, z, yaw)
     default: return new Decor(v, x, y, z, yaw)
   }
 }
@@ -1043,6 +1109,14 @@ function wrap(text, w) {
 
 // ---- the camera (see CAM_DEFAULT for what a setting holds)
 function cameraDefault(setting) { camDefault = { ...CAM_DEFAULT, ...setting } }
+
+// ---- buttons and moving maps (see the note under CAM_DEFAULT)
+function buttonDown(id) { return entities.some(e => e instanceof Button && e.id == id && e.pressed) }
+function moveMap(name, from, to, when) {
+  let m = namedMaps[name]
+  if (m == null) throw new Error(`moveMap: this scene has no map placement named "${name}"`)
+  entities.push(new MapMover(m, from, to, when))
+}
 function cameraZone(from, to, setting) { camZones.push({ from, to, cam: { ...CAM_DEFAULT, ...setting } }) }
 
 // the setting where the player is: the last zone they're inside, or the scene's default

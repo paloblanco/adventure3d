@@ -1,0 +1,10 @@
+# map 21 "drawbridge": 3 x 1 x 6 blocks
+legend
+w 5 wood
+y0
+www
+www
+www
+www
+www
+www

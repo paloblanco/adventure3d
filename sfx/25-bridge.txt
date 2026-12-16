@@ -1,0 +1,8 @@
+name bridge
+speed 3 loop 0 0
+# pitch wave volume effect
+12 2 4 0
+13 2 4 0
+12 2 4 0
+13 2 3 0
+12 2 2 5
