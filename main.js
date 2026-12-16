@@ -7,7 +7,7 @@
 //
 // How the code is laid out:
 //   1. tuning numbers          5. collectibles: Star, FinishCoin
-//   2. asset numbers           6. objects: GameObject, Box, Rock, Chicken, Rocket, Launcher
+//   2. asset numbers           6. objects: GameObject, Box, Rock, Chicken, Rocket, Launcher, Button, Key, Lock
 //   3. levels, cameras, signs  7. scenery: Door, Signpost, Decor, Puff
 //   4. Entity and Player       8. physics, dust, camera, game flow, save data, _init/_update/_draw
 //
@@ -45,6 +45,7 @@ const ROCKET_THROW_SPEED = 0.16
 const ROCKET_LIFE = 7 * 60     // frames a rocket flies before it blows up
 const LAUNCH_EVERY = 180       // frames between a launcher's rockets
 const LAUNCH_RANGE = 18        // launchers only fire with you this close
+const KEY_REACH = 1.0          // a key this close to a lock's keyhole goes in
 const MOVE_MAP_FRAMES = 60     // frames a moving map (drawbridge, door) takes to open or close
 const CAM_EASE = 0.08          // how quickly the camera turns to a new setting (share of the way per frame)
 const STARS_PER_DOOR = 3       // each level needs this many more stars than the last
@@ -53,12 +54,12 @@ const STARS_PER_DOOR = 3       // each level needs this many more stars than the
 const V = {                    // vox models (also the scene markers' numbers)
   HERO: 0, HERO_STEP_A: 1, HERO_STEP_B: 2, CHICKEN_A: 3, CHICKEN_B: 4,
   STAR: 5, COIN: 6, DOOR: 7, TREE: 8, BOX: 9, ROCK: 10, SHADOW: 11, SIGN: 12,
-  ROCKET: 13, LAUNCHER: 14, BUTTON: 15,
+  ROCKET: 13, LAUNCHER: 14, BUTTON: 15, KEY: 16, LOCK: 17,
 }
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
   SPIN: 13, GRAB: 14, THROW: 15, CLUCK: 16, POOF: 17, STAR: 18, FLAP: 19, DOOR: 20, BLIP: 21,
-  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25,
+  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27,
 }
 const T = { WATER: 7, LAVA: 10, BOUNCE: 15 }   // tiles with an effect when you stand on them
 const HURTS = [T.WATER, T.LAVA]                  // tiles that send you (or an object) back
@@ -77,9 +78,13 @@ const LEVELS = [
   { name: 'rocket range', scene: 4 },
   { name: 'drawbridge', scene: 5, init() {
     // the scene places "bridge" raised; button 0 lowers it
-    moveMap('bridge', { angle: [-0.25, 0, 0] }, { angle: [0, 0, 0] }, () => buttonDown(0))
+    moveMap('bridge', { angle: [-0.25, 0, 0] }, { angle: [0, 0, 0] }, () => signal(0))
   } },
-  { name: 'level 6', scene: 6 },
+  { name: 'locks', scene: 6, init() {
+    // each door slides up 4 while its lock holds the key (lock 0: the coin door, lock 1: the star door)
+    moveMap('coin door', { pos: [10, 2, 17] }, { pos: [10, 6, 17] }, () => signal(0))
+    moveMap('star door', { pos: [2, 2, 17] }, { pos: [2, 6, 17] }, () => signal(1))
+  } },
   { name: 'level 7', scene: 7 },
   { name: 'level 8', scene: 8 },
   { name: 'level 9', scene: 9 },
@@ -108,8 +113,9 @@ const LEVELS = [
 // for a box [x, y, z] to [x, y, z] where a different camera takes over (the last zone listed wins).
 const CAM_DEFAULT = { yaw: 0, height: 4, dist: 4, ahead: 3 }
 
-// Buttons and moving maps, also for a level's init():
-//   buttonDown(id)   true while any button with that id is pressed (a button marker's yaw is its id)
+// Switches and moving maps, also for a level's init():
+//   signal(id)   true while any button with that id is pressed, or any lock with that id holds a key
+//                (a button's or lock's marker yaw is its id)
 //   moveMap(name, from, to, when)   the scene's map placement called `name` (name it in the Scene
 //     tab) moves from the pose `from` to `to` while when() is true, and back while it isn't, over
 //     MOVE_MAP_FRAMES. A pose is { pos: [x, y, z], angle: [pitch, yaw, roll] }; leave either out to
@@ -124,6 +130,7 @@ const SIGN_LINES = [
   "Throw with no direction to slam it down under you and bounce up. Try it at the top of a jump!",
   "Chickens peck! Spin into one to grab it. While you hold it you can jump twice, and hold jump to glide.",
   "A button stays down only while something sits on it. Can you keep this one pressed?",
+  "Carry the key to a lock to open its door. Spin at the lock to take the key back out. One key, two locks...",
 ]
 
 // game state
@@ -728,7 +735,7 @@ class Launcher extends GameObject {
 }
 
 // A button on the floor: pressed while you or any object (not held) rests on it, popping back up when
-// they leave. Its marker's yaw is its id, for buttonDown(id). Can't be picked up, doesn't get in
+// they leave. Its marker's yaw is its id, for signal(id). Can't be picked up, doesn't get in
 // the way, and stays where its marker puts it.
 class Button extends GameObject {
   constructor(x, y, z, yaw) {
@@ -737,6 +744,7 @@ class Button extends GameObject {
     this.hw = 0.5; this.h = 0.25; this.r = 0.3
     this.pressed = false
   }
+  get on() { return this.pressed }                     // for signal()
   canPickUp() { return false }
 
   // is something resting on the plate? (at about its height, and covering it at least half its own width)
@@ -753,6 +761,75 @@ class Button extends GameObject {
   }
 
   draw() { vox(this.model, this.x, this.y, this.z, 0, 0, 0, 1, this.pressed ? 0.4 : 1, 1) }
+}
+
+// A key: an ordinary thing to carry (you can't stand on it). Brought close to a lock, it goes in.
+class Key extends GameObject {
+  constructor(x, y, z) {
+    super(x, y, z, V.KEY)
+    this.scale = 1.4
+    this.hw = 0.3; this.h = 0.3; this.r = 0.2
+    this.lock = null      // the lock it's in
+    this.leftLock = null  // the lock it was just pulled from: it won't go back in until it's been away
+  }
+  pickUp(carrier) {
+    if (this.lock) {                                     // pulled out of a lock
+      this.lock.key = null
+      this.leftLock = this.lock
+      this.lock = null
+      sfx(S.KEY_OUT)
+    }
+    super.pickUp(carrier)
+  }
+  update() {
+    if (this.leftLock && dist(this.center(), this.leftLock.center()) > this.leftLock.hw + KEY_REACH + 0.5)
+      this.leftLock = null
+    if (this.lock) return                                // held still in its keyhole
+    super.update()
+  }
+}
+
+// A big padlock: can't be lifted, and blocks the way. A key brought near either keyhole (front or
+// back) goes in, carried or not, and the lock is on until the key is taken out with a spin. Its
+// marker's yaw is its id, for signal(id). One key can serve several locks, one at a time.
+class Lock extends GameObject {
+  constructor(x, y, z, yaw) {
+    super(x, y, z, V.LOCK)
+    this.id = max(0, Math.round(yaw))
+    this.scale = 1.5
+    this.hw = 0.56; this.h = 1.5; this.r = 0.5
+    this.solid = true
+    this.key = null
+  }
+  get on() { return this.key != null }                 // for signal()
+  canPickUp() { return false }
+  keyhole(side) { return [this.x, this.y + 0.35, this.z + side * (this.hw + 0.25)] }   // side: 1 front (+z), -1 back
+
+  update() {                                           // fixed in place: no physics of its own
+    if (this.key) return
+    for (let k of entities) {
+      if (!(k instanceof Key) || k.lock || k.leftLock == this || k.dead) continue
+      let side = k.z >= this.z ? 1 : -1
+      if (dist(k.center(), this.keyhole(side)) < KEY_REACH + (k.held ? 0.6 : 0)) return this.insert(k, side)
+    }
+  }
+
+  insert(k, side) {
+    if (k.held) { k.carrier.held = null; k.release() }
+    k.lock = this
+    this.key = k
+    k.thrown = false
+    k.vx = k.vy = k.vz = 0
+    ;[k.x, k.y, k.z] = this.keyhole(side)
+    k.yaw = side > 0 ? 0.5 : 0                          // tip pointing into the keyhole
+    sfx(S.UNLOCK)
+    dustRing(k.x, k.y, k.z, 0.1, 8, 0.03)
+  }
+
+  draw() {
+    drawShadow(this.x, this.y, this.z, 1.3)
+    vox(this.model, this.x, this.y, this.z, 0, 0, 0, this.scale)
+  }
 }
 
 // A map of the scene moving between two poses (see moveMap): t runs 0 (from) to 1 (to).
@@ -983,6 +1060,8 @@ function spawn(v, x, y, z, yaw) {
     case V.ROCKET: return new Rocket(x, y, z, yaw)
     case V.LAUNCHER: return new Launcher(x, y, z, yaw)
     case V.BUTTON: return new Button(x, y, z, yaw)
+    case V.KEY: return new Key(x, y, z)
+    case V.LOCK: return new Lock(x, y, z, yaw)
     default: return new Decor(v, x, y, z, yaw)
   }
 }
@@ -1110,8 +1189,8 @@ function wrap(text, w) {
 // ---- the camera (see CAM_DEFAULT for what a setting holds)
 function cameraDefault(setting) { camDefault = { ...CAM_DEFAULT, ...setting } }
 
-// ---- buttons and moving maps (see the note under CAM_DEFAULT)
-function buttonDown(id) { return entities.some(e => e instanceof Button && e.id == id && e.pressed) }
+// ---- switches and moving maps (see the note under CAM_DEFAULT)
+function signal(id) { return entities.some(e => (e instanceof Button || e instanceof Lock) && e.id == id && e.on) }
 function moveMap(name, from, to, when) {
   let m = namedMaps[name]
   if (m == null) throw new Error(`moveMap: this scene has no map placement named "${name}"`)

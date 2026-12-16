@@ -1,0 +1,11 @@
+# map 22 "door": 3 x 4 x 1 blocks
+legend
+m 9 metal
+y0
+mmm
+y1
+mmm
+y2
+mmm
+y3
+mmm

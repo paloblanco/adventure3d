@@ -1,0 +1,6 @@
+name unlock
+speed 3 loop 0 0
+# pitch wave volume effect
+36 1 5 0
+43 1 5 0
+48 1 4 5
