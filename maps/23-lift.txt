@@ -1,0 +1,7 @@
+# map 23 "lift": 3 x 1 x 3 blocks
+legend
+w 5 wood
+y0
+www
+www
+www

@@ -1,0 +1,15 @@
+# map 25 "cube": 3 x 3 x 3 blocks
+legend
+c 13 checker
+y0
+ccc
+ccc
+ccc
+y1
+ccc
+ccc
+ccc
+y2
+ccc
+ccc
+ccc

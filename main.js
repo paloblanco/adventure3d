@@ -85,7 +85,13 @@ const LEVELS = [
     moveMap('coin door', { pos: [10, 2, 17] }, { pos: [10, 6, 17] }, () => signal(0))
     moveMap('star door', { pos: [2, 2, 17] }, { pos: [2, 6, 17] }, () => signal(1))
   } },
-  { name: 'level 7', scene: 7 },
+  { name: 'moving parts', scene: 7, init() {
+    moveMap('lift', { pos: [6, 2, 9] }, { pos: [6, 6, 9] }, () => signal(0))   // up to the ledge while button 0 is down
+    spinMap('log', [0, 0, 0.05])                       // rolls slowly along its length
+    spinMap('cube 1', [0, 0.1, 0])                     // turns flat, like a turntable
+    spinMap('cube 2', [0.5, 0, 0], 90)                 // tips forward a quarter turn, then rests 1.5 s
+    spinMap('cube 3', [0, 0, 0.5], 90)                 // rolls sideways a quarter turn, then rests
+  } },
   { name: 'level 8', scene: 8 },
   { name: 'level 9', scene: 9 },
   { name: 'level 10', scene: 10 },
@@ -120,6 +126,10 @@ const CAM_DEFAULT = { yaw: 0, height: 4, dist: 4, ahead: 3 }
 //     tab) moves from the pose `from` to `to` while when() is true, and back while it isn't, over
 //     MOVE_MAP_FRAMES. A pose is { pos: [x, y, z], angle: [pitch, yaw, roll] }; leave either out to
 //     keep it where the scene put it. Make `from` match where the scene places it.
+//   spinMap(name, rate, pause)   the named placement keeps turning at `rate` ([pitch, yaw, roll] in
+//     turns per second), about its map's origin (set the origin to its middle to spin in place).
+//     With a pause (frames), it turns a quarter turn at a time and rests that long between turns.
+//     Place it unturned in the scene.
 function starsNeeded(i) { return i * STARS_PER_DOOR }   // level 1 needs 0, level 2 needs 3, ...
 
 // What the signposts say. A sign marker's yaw (in the Scene tab) picks its line: yaw 0 says the
@@ -131,6 +141,7 @@ const SIGN_LINES = [
   "Chickens peck! Spin into one to grab it. While you hold it you can jump twice, and hold jump to glide.",
   "A button stays down only while something sits on it. Can you keep this one pressed?",
   "Throw the key at a lock to open its door. Spin at the lock to take the key back out. One key, two locks...",
+  "The lift only rises while the button is down. Stand on the lift and throw the box onto the button!",
 ]
 
 // game state
@@ -852,6 +863,36 @@ class MapMover extends Entity {
   }
 }
 
+// A map of the scene that keeps turning (see spinMap). With a pause it turns a quarter turn, snaps
+// to exactly a quarter, and rests `pause` frames before the next.
+class MapSpinner extends Entity {
+  constructor(m, rate, pause) {
+    super(0, 0, 0)
+    this.m = m
+    this.rate = rate.map(r => r / 60)                    // turns per frame
+    this.pause = pause
+    this.angle = [0, 0, 0]
+    this.base = [0, 0, 0]                                // where the current quarter turn started
+    this.turned = 0                                      // how far into it (in turns)
+    this.wait = 0
+  }
+  update() {
+    if (this.wait > 0) { this.wait--; return }
+    let step = max(...this.rate.map(abs))
+    this.angle = this.angle.map((a, i) => a + this.rate[i])
+    if (this.pause) {
+      this.turned += step
+      if (this.turned >= 0.25) {                         // a quarter done: land on it exactly, then rest
+        this.angle = this.base.map((a, i) => a + Math.sign(this.rate[i]) * 0.25)
+        this.base = this.angle.slice()
+        this.turned = 0
+        this.wait = this.pause
+      }
+    }
+    map_set_angle(this.m, this.angle)
+  }
+}
+
 // ---------------------------------------------------------------- 7. scenery
 // A door in the hub: walk into it to play its level, once you have enough stars.
 class Door extends Entity {
@@ -1189,10 +1230,12 @@ function cameraDefault(setting) { camDefault = { ...CAM_DEFAULT, ...setting } }
 
 // ---- switches and moving maps (see the note under CAM_DEFAULT)
 function signal(id) { return entities.some(e => (e instanceof Button || e instanceof Lock) && e.id == id && e.on) }
-function moveMap(name, from, to, when) {
+function moveMap(name, from, to, when) { entities.push(new MapMover(namedMap(name), from, to, when)) }
+function spinMap(name, rate, pause = 0) { entities.push(new MapSpinner(namedMap(name), rate, pause)) }
+function namedMap(name) {
   let m = namedMaps[name]
-  if (m == null) throw new Error(`moveMap: this scene has no map placement named "${name}"`)
-  entities.push(new MapMover(m, from, to, when))
+  if (m == null) throw new Error(`this scene has no map placement named "${name}"`)
+  return m
 }
 function cameraZone(from, to, setting) { camZones.push({ from, to, cam: { ...CAM_DEFAULT, ...setting } }) }
 
