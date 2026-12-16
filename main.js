@@ -858,8 +858,10 @@ class MapMover extends Entity {
   }
   place() {
     let u = this.t * this.t * (3 - 2 * this.t)          // eased at both ends
-    if (this.from.pos) map_set_pos(this.m, lerp(this.from.pos, this.to.pos, u))
-    if (this.from.angle) map_set_angle(this.m, lerp(this.from.angle, this.to.angle, u))
+    carryRiders(this.m, () => {
+      if (this.from.pos) map_set_pos(this.m, lerp(this.from.pos, this.to.pos, u))
+      if (this.from.angle) map_set_angle(this.m, lerp(this.from.angle, this.to.angle, u))
+    })
   }
 }
 
@@ -889,7 +891,7 @@ class MapSpinner extends Entity {
         this.wait = this.pause
       }
     }
-    map_set_angle(this.m, this.angle)
+    carryRiders(this.m, () => map_set_angle(this.m, this.angle))
   }
 }
 
@@ -984,16 +986,17 @@ class Puff extends Entity {
 // Move a body (x, y, z at its feet; r; vx, vy, vz) through the level maps and solid objects, in
 // steps short enough that a fast body can't sink into a block. Velocity going into whatever it
 // touches is removed (so landing stops a fall and walls stop a throw). Returns { grounded, touched }:
-// standing on something, and touching anything at all (rockets blow up on that).
+// standing on something, and touching anything at all (rockets blow up on that). Also sets
+// b.groundMap: the map it stands on (-1 for none), so moving maps can carry it (see carryRiders).
 function moveBody(b) {
   let steps = max(1, ceil(max(abs(b.vx), abs(b.vy), abs(b.vz)) / (b.r * 0.5)))
-  let grounded = false, touched = false
+  let grounded = false, touched = false, groundMap = -1
   for (let i = 0; i < steps; i++) {
     let cx = b.x + b.vx / steps, cy = b.y + b.r + b.vy / steps, cz = b.z + b.vz / steps
     let [x, y, z, nx, ny, nz, standsOn] = mpush(levelMaps, cx, cy, cz, b.r)
     // judge the floor by what mpush says we stand on: against a wall, the overall push is
     // mostly sideways even while we stand on the ground
-    if (standsOn >= 0) grounded = true
+    if (standsOn >= 0) { grounded = true; groundMap = standsOn }
     if (nx || ny || nz) touched = true
     stopInto(b, nx, ny, nz)
     for (let s of entities) {
@@ -1008,6 +1011,7 @@ function moveBody(b) {
     b.x = x; b.y = y - b.r; b.z = z
   }
   if (grounded && b.vy < 0) b.vy = 0
+  b.groundMap = groundMap
   return { grounded, touched }
 }
 
@@ -1232,6 +1236,24 @@ function cameraDefault(setting) { camDefault = { ...CAM_DEFAULT, ...setting } }
 function signal(id) { return entities.some(e => (e instanceof Button || e instanceof Lock) && e.id == id && e.on) }
 function moveMap(name, from, to, when) { entities.push(new MapMover(namedMap(name), from, to, when)) }
 function spinMap(name, rate, pause = 0) { entities.push(new MapSpinner(namedMap(name), rate, pause)) }
+// Change map m's pose (setPose does it), carrying along everything standing on it: each rider keeps
+// its spot in the map's own grid (wtom before, mtow after), and turns as the map turns.
+function carryRiders(m, setPose) {
+  let riders = entities.filter(e => e.grounded && e.groundMap == m && !e.held)
+  let before = riders.map(e => {
+    let [fx, , fz] = dir3(e instanceof Player ? e.facing : e.yaw)
+    return [wtom(m, e.x, e.y, e.z), wtom(m, e.x + fx, e.y, e.z + fz)]   // where it is, and a point ahead of it
+  })
+  setPose()
+  riders.forEach((e, i) => {
+    let [at, ahead] = before[i]
+    ;[e.x, e.y, e.z] = mtow(m, ...at)
+    let [ax, , az] = mtow(m, ...ahead)
+    let yaw = yaw_to(ax - e.x, az - e.z)
+    if (e instanceof Player) e.facing = yaw; else e.yaw = yaw
+  })
+}
+
 function namedMap(name) {
   let m = namedMaps[name]
   if (m == null) throw new Error(`this scene has no map placement named "${name}"`)
