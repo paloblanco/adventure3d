@@ -5276,7 +5276,7 @@ const ROCKET_THROW_SPEED = 0.16
 const ROCKET_LIFE = 7 * 60     // frames a rocket flies before it blows up
 const LAUNCH_EVERY = 180       // frames between a launcher's rockets
 const LAUNCH_RANGE = 18        // launchers only fire with you this close
-const KEY_REACH = 1.0          // a key this close to a lock's keyhole goes in
+const KEY_REACH = 1.0          // a loose key this close to a lock's keyhole (across the ground) goes in
 const MOVE_MAP_FRAMES = 60     // frames a moving map (drawbridge, door) takes to open or close
 const CAM_EASE = 0.08          // how quickly the camera turns to a new setting (share of the way per frame)
 const STARS_PER_DOOR = 3       // each level needs this many more stars than the last
@@ -5361,7 +5361,7 @@ const SIGN_LINES = [
   "Throw with no direction to slam it down under you and bounce up. Try it at the top of a jump!",
   "Chickens peck! Spin into one to grab it. While you hold it you can jump twice, and hold jump to glide.",
   "A button stays down only while something sits on it. Can you keep this one pressed?",
-  "Carry the key to a lock to open its door. Spin at the lock to take the key back out. One key, two locks...",
+  "Throw the key at a lock to open its door. Spin at the lock to take the key back out. One key, two locks...",
 ]
 
 // game state
@@ -5994,35 +5994,32 @@ class Button extends GameObject {
   draw() { vox(this.model, this.x, this.y, this.z, 0, 0, 0, 1, this.pressed ? 0.4 : 1, 1) }
 }
 
-// A key: an ordinary thing to carry (you can't stand on it). Brought close to a lock, it goes in.
+// A key: an ordinary thing to carry (you can't stand on it). Thrown (or set down) at a lock, it goes in.
 class Key extends GameObject {
   constructor(x, y, z) {
     super(x, y, z, V.KEY)
     this.scale = 1.4
     this.hw = 0.3; this.h = 0.3; this.r = 0.2
     this.lock = null      // the lock it's in
-    this.leftLock = null  // the lock it was just pulled from: it won't go back in until it's been away
   }
   pickUp(carrier) {
     if (this.lock) {                                     // pulled out of a lock
       this.lock.key = null
-      this.leftLock = this.lock
       this.lock = null
       sfx(S.KEY_OUT)
     }
     super.pickUp(carrier)
   }
   update() {
-    if (this.leftLock && dist(this.center(), this.leftLock.center()) > this.leftLock.hw + KEY_REACH + 0.5)
-      this.leftLock = null
     if (this.lock) return                                // held still in its keyhole
     super.update()
   }
 }
 
-// A big padlock: can't be lifted, and blocks the way. A key brought near either keyhole (front or
-// back) goes in, carried or not, and the lock is on until the key is taken out with a spin. Its
-// marker's yaw is its id, for signal(id). One key can serve several locks, one at a time.
+// A big padlock: can't be lifted, and blocks the way. A key that isn't in anyone's hands (thrown, set
+// down or lying there) near either keyhole (front or back) goes in, and the lock is on until the key
+// is taken out with a spin. Carrying a key past a lock does nothing: you throw it in. Its marker's
+// yaw is its id, for signal(id). One key can serve several locks, one at a time.
 class Lock extends GameObject {
   constructor(x, y, z, yaw) {
     super(x, y, z, V.LOCK)
@@ -6039,14 +6036,15 @@ class Lock extends GameObject {
   update() {                                           // fixed in place: no physics of its own
     if (this.key) return
     for (let k of entities) {
-      if (!(k instanceof Key) || k.lock || k.leftLock == this || k.dead) continue
-      let side = k.z >= this.z ? 1 : -1
-      if (dist(k.center(), this.keyhole(side)) < KEY_REACH + (k.held ? 0.6 : 0)) return this.insert(k, side)
+      if (!(k instanceof Key) || k.lock || k.held || k.dead) continue
+      let side = k.z >= this.z ? 1 : -1, [hx, , hz] = this.keyhole(side)
+      let near = dist([k.x, k.z], [hx, hz]) < KEY_REACH                  // across the ground...
+      let level = k.y > this.y - 0.5 && k.y < this.top + 0.5               // ...anywhere up to just over its top
+      if (near && level) return this.insert(k, side)
     }
   }
 
   insert(k, side) {
-    if (k.held) { k.carrier.held = null; k.release() }
     k.lock = this
     this.key = k
     k.thrown = false

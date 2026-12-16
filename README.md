@@ -22,7 +22,7 @@ Walk around a hub and step through doors into levels. Each level ends at a big c
 - A thrown object that hits a chicken knocks it out.
 - **Signpost**: walk up to one to read a tip.
 - **Button**: pressed while you, a box, a chicken or anything else rests on it. Buttons work things in the level, like the drawbridge in level 5.
-- **Key and lock**: carry a key to a lock and it goes in, turning the lock on (like a pressed button). Spin at the lock to take the key back out. Level 6 has one key and two locks.
+- **Key and lock**: throw a key at a lock (or set it down next to it) and it goes in, turning the lock on (like a pressed button). Spin at the lock to take the key back out. Level 6 has one key and two locks.
 - **Rocket**: fired from a **launcher**. Flies straight and blows up on whatever it hits (or after 7 seconds). Grab one with a spin to run 1.5x as fast, or throw it as a long-range shot.
 
 ## Playing and editing
