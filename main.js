@@ -61,7 +61,8 @@ const STARS_PER_DOOR = 3       // each level needs this many more stars than the
 const V = {                    // vox models (also the scene markers' numbers)
   HERO: 0, HERO_STEP_A: 1, HERO_STEP_B: 2, CHICKEN_A: 3, CHICKEN_B: 4,
   STAR: 5, COIN: 6, DOOR: 7, TREE: 8, BOX: 9, ROCK: 10, SHADOW: 11, SIGN: 12,
-  ROCKET: 13, LAUNCHER: 14, BUTTON: 15, KEY: 16, LOCK: 17, HELI: 18, PROPELLER: 19, GECKO: 20,
+  ROCKET: 13, LAUNCHER: 14, BUTTON: 15, KEY: 16, LOCK: 17, HELI: 18, PROPELLER: 19,
+  GECKO: 20, GECKO_B: 21, GECKO_FLOOR: 22, GECKO_FLOOR_B: 23,   // on a wall (crawl frames a, b), and lying flat
 }
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
@@ -354,6 +355,7 @@ class Player extends Entity {
     let n = abs(d[0]) > abs(d[1]) ? [-Math.sign(d[0]), 0] : [0, -Math.sign(d[1])]   // the wall faces back at you
     if (!this.wallBehind(n, this.r) || !this.wallBehind(n, this.r + 1)) return
     this.climb = n
+    this.climbDir = [0, 1]
     this.vx = this.vy = this.vz = 0
     this.highJump = false
     sfx(S.CLING)
@@ -365,6 +367,7 @@ class Player extends Entity {
     let n = this.climb, t = [-n[1], n[0]]               // out of the wall, and along it
     let d = stickDir(), up = 0, side = 0
     if (d) { up = -(d[0] * n[0] + d[1] * n[1]); side = d[0] * t[0] + d[1] * t[1] }
+    if (d) this.climbDir = [side, up]                    // the way you last climbed (the gecko's head points there)
     this.vx = t[0] * side * CLIMB_SPEED - n[0] * 0.02  // a little press into the wall keeps you on it
     this.vz = t[1] * side * CLIMB_SPEED - n[1] * 0.02
     this.vy = up * CLIMB_SPEED
@@ -622,6 +625,20 @@ class GameObject extends Entity {
     if (this.y < FALL_OUT_Y || sunk) this.respawn()
   }
 
+  // walk the way it faces at `speed`, turning around at walls and ledges (chickens, geckos on the floor)
+  walkFloor(speed) {
+    let [dx, , dz] = dir3(this.yaw)
+    let ax = this.x + dx * 0.6, az = this.z + dz * 0.6  // just ahead
+    let wall = tileAt(ax, this.y + 0.3, az) != 0
+    let ground = groundBelow(ax, this.y + 0.3, az)
+    if (wall || ground == null || ground < this.y - 0.6) {
+      this.yaw = (this.yaw + 0.5) % 1
+      return
+    }
+    this.vx = dx * speed
+    this.vz = dz * speed
+  }
+
   // knock out any enemy it's touching (while thrown); true if it hit one
   hitEnemies() {
     let hit = false
@@ -716,18 +733,7 @@ class Chicken extends GameObject {
     if (this.dizzy == 0 && !this.thrown) this.touchHurts()
   }
 
-  patrol() {
-    let [dx, , dz] = dir3(this.yaw)
-    let ax = this.x + dx * 0.6, az = this.z + dz * 0.6  // just ahead
-    let wall = tileAt(ax, this.y + 0.3, az) != 0
-    let ground = groundBelow(ax, this.y + 0.3, az)
-    if (wall || ground == null || ground < this.y - 0.6) {
-      this.yaw = (this.yaw + 0.5) % 1
-      return
-    }
-    this.vx = dx * CHICKEN_SPEED
-    this.vz = dz * CHICKEN_SPEED
-  }
+  patrol() { this.walkFloor(CHICKEN_SPEED) }
 
   draw() {
     if (!this.held) drawShadow(this.x, this.y, this.z, 0.7)
@@ -812,36 +818,29 @@ class Heli extends GameObject {
   }
 }
 
-// A gecko: clings to a wall, patrolling GECKO_RANGE blocks along it and back home, turning where the
-// wall ends. Its marker sits on the wall's face, its yaw the way it faces (out of the wall). Touching
-// it hurts, unless you spin into it. Held, it lets you climb walls (see Player.climbing); while you
-// climb, it sits between you and the wall, belly to the wall. Off its wall (thrown, or dropped when
-// you're hurt), it falls, lies dizzy a while, then pops back to where it started.
+// A gecko. It starts on a wall: its marker sits on the wall's face, its yaw the way it faces (out of
+// the wall), and it crawls GECKO_RANGE blocks along the wall and back, head first, turning where the
+// wall ends. Touching it hurts, unless you spin into it. Held, it lets you climb walls (see
+// Player.climbing); while you climb, it crawls on the wall in front of you, belly to the wall. Thrown
+// or dropped, it falls, lies dizzy a while, then walks the floor like a chicken.
 class Gecko extends GameObject {
   constructor(x, y, z, yaw) {
     super(x, y, z, V.GECKO)
     this.yaw = yaw
-    this.spawn = [x, y, z, yaw]
     this.hw = 0.3; this.h = 0.9; this.r = 0.3
     this.enemy = true
     this.throwLift = 0.12
     this.dizzy = 0
-    this.onWall = true
+    this.state = 'wall'                                  // 'wall', 'loose' (falling or dizzy) or 'floor'
     this.home = [x, z]
     this.out = true
+    this.walk = 0
   }
   get holdMods() { return { ...NO_MODS, climb: true } }
 
-  pickUp(carrier) { super.pickUp(carrier); this.onWall = false; this.dizzy = 0 }
+  pickUp(carrier) { super.pickUp(carrier); this.state = 'loose'; this.dizzy = 0; this.h = 0.4 }
+  release() { super.release(); this.state = 'loose' }
   land() { super.land(); this.dizzy = DIZZY_FRAMES }
-  respawn() {
-    entities.push(new Puff(this.x, this.y, this.z))
-    ;[this.x, this.y, this.z, this.yaw] = this.spawn
-    this.vx = this.vy = this.vz = 0
-    this.thrown = false; this.dizzy = 0
-    this.onWall = true
-    this.home = [this.x, this.z]; this.out = true
-  }
   defeat() {
     this.dead = true
     sfx(S.POOF)
@@ -850,17 +849,23 @@ class Gecko extends GameObject {
 
   update() {
     if (this.held) return
-    if (!this.onWall) {                                  // off its wall: fall, lie dizzy, go back
-      super.update()
-      if (this.grounded && !this.thrown && this.dizzy == 0) this.dizzy = DIZZY_FRAMES
-      if (this.dizzy > 0 && --this.dizzy == 0) this.respawn()
+    if (this.state == 'wall') {
+      this.crawlWall()
+      this.touchHurts()
       return
     }
-    this.patrol()
-    this.touchHurts()
+    if (this.state == 'floor' && this.grounded) {
+      this.walkFloor(GECKO_SPEED * 1.3)
+      this.walk++
+    }
+    super.update()                                       // physics, off the wall
+    if (this.state == 'loose' && this.grounded && !this.thrown && this.dizzy == 0) this.dizzy = DIZZY_FRAMES
+    if (this.dizzy > 0 && --this.dizzy == 0) this.state = 'floor'   // up again: off it walks
+    if (this.state == 'floor') this.touchHurts()
   }
 
-  patrol() {
+  // along the wall and back home, turning where the wall ends or something's in the way
+  crawlWall() {
     let [nx, , nz] = dir3(this.yaw), t = [-nz, nx], sign = this.out ? 1 : -1
     let ax = this.x + t[0] * sign * 0.5, az = this.z + t[1] * sign * 0.5   // just ahead along the wall
     let wallGoes = tileAt(ax - nx * 0.2, this.y + this.h / 2, az - nz * 0.2) != 0
@@ -870,23 +875,34 @@ class Gecko extends GameObject {
     if (!this.out && (gone < GECKO_SPEED * 2 || !wallGoes || blocked)) { this.out = true; return }
     this.x += t[0] * sign * GECKO_SPEED
     this.z += t[1] * sign * GECKO_SPEED
-    this.walk = (this.walk || 0) + 1
+    this.walk++
   }
 
   updateLate() {
     let c = this.carrier
     if (!c || !c.climb) return super.updateLate()
-    let n = c.climb                                      // on the wall: between you and it, belly to it
-    this.x = c.x - n[0] * (c.r + 0.25); this.y = c.y + 0.55; this.z = c.z - n[1] * (c.r + 0.25)   // peeking over your head
+    let n = c.climb                                      // on the wall in front of you: its belly on the wall's face
+    this.x = c.x - n[0] * c.r; this.y = c.y + 0.2; this.z = c.z - n[1] * c.r
     this.yaw = yaw_to(n[0], n[1])
     this.grabT = GRAB_FRAMES
   }
 
   draw() {
-    if (!this.onWall && !this.held) drawShadow(this.x, this.y, this.z, 0.6)
-    let wiggle = this.onWall || (this.held && this.carrier.climb) ? 0.04 * sin((this.walk || 0) / 10 + time()) : 0
+    let c = this.carrier
+    if (this.state == 'wall' || (c && c.climb)) {
+      // on a wall: turned about the wall's normal (roll) so the head points the way it crawls
+      let walk = c ? c.walk : this.walk
+      let dir = c ? c.climbDir : [this.out ? 1 : -1, 0]   // [along the wall, up]
+      let frame = walk > 0 ? [V.GECKO, V.GECKO_B][flr(walk / 8) % 2] : V.GECKO
+      let roll = Math.atan2(dir[0], dir[1]) / (2 * Math.PI)   // head up is roll 0; along the wall is a quarter turn
+      vox(frame, this.x, this.y + (c ? 0 : 0.45), this.z, 0, this.yaw, roll)   // wall geckos: centered on their spot
+      return
+    }
+    // on the floor, flying, or on your head: lying flat, head the way it faces
+    if (!this.held) drawShadow(this.x, this.y, this.z, 0.6)
+    let frame = this.walk > 0 && this.state == 'floor' ? [V.GECKO_FLOOR, V.GECKO_FLOOR_B][flr(this.walk / 6) % 2] : V.GECKO_FLOOR
     let yaw = this.dizzy > 0 ? this.yaw + time() * 2 : this.yaw
-    vox(this.model, this.x, this.y, this.z, 0, yaw, wiggle)
+    vox(frame, this.x, this.y, this.z, 0, yaw, 0)
   }
 }
 

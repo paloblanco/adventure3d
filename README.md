@@ -24,7 +24,7 @@ Walk around a hub and step through doors into levels. Each level ends at a big c
 - **Button**: pressed while you, a box, a chicken or anything else rests on it. Buttons work things in the level, like the drawbridge in level 5.
 - **Key and lock**: throw a key at a lock (or set it down next to it) and it goes in, turning the lock on (like a pressed button). Spin at the lock to take the key back out. Level 6 has one key and two locks.
 - **Helicopter**: floats back and forth and hurts to touch. Spin into it to grab it: past the top of a jump, hold jump to hover at that height.
-- **Gecko**: clings to walls and patrols along them; hurts to touch. Spin into it to grab it, then walk into a wall to climb it: push toward the wall to go up, sideways to move along it, jump to let go. At the top you pop up onto it.
+- **Gecko**: clings to walls and patrols along them; hurts to touch. Spin into it to grab it, then walk into a wall to climb it: push toward the wall to go up, sideways to move along it, jump to let go. At the top you pop up onto it. Thrown or dropped, a gecko walks the floor instead.
 - **Rocket**: fired from a **launcher**. Flies straight and blows up on whatever it hits (or after 7 seconds). Grab one with a spin to run 1.5x as fast, or throw it as a long-range shot.
 
 ## Playing and editing
