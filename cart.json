@@ -106,11 +106,11 @@
       ]
     },
     {
-      "name": "level 8",
+      "name": "helicopter heights",
       "size": [
+        16,
         12,
-        8,
-        30
+        46
       ],
       "origin": [
         0,
@@ -119,11 +119,11 @@
       ]
     },
     {
-      "name": "level 9",
+      "name": "gecko wall",
       "size": [
-        12,
-        8,
-        30
+        16,
+        16,
+        24
       ],
       "origin": [
         0,

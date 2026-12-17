@@ -1,0 +1,5 @@
+name cling
+speed 2 loop 0 0
+# pitch wave volume effect
+33 2 3 0
+29 2 3 5

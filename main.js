@@ -7,7 +7,7 @@
 //
 // How the code is laid out:
 //   1. tuning numbers          5. collectibles: Star, FinishCoin
-//   2. asset numbers           6. objects: GameObject, Box, Rock, Chicken, Heli, Rocket, Launcher, Button, Key, Lock
+//   2. asset numbers           6. objects: GameObject, Box, Rock, Chicken, Heli, Gecko, Rocket, Launcher, Button, Key, Lock
 //   3. levels, cameras, signs  7. scenery: Door, Signpost, Decor, Puff
 //   4. Entity and Player       8. physics, dust, camera, game flow, save data, _init/_update/_draw
 //
@@ -37,6 +37,10 @@ const CHICKEN_SPEED = 0.04
 const HELI_SPEED = 0.04         // a helicopter's patrol speed
 const HELI_RANGE = 6           // how far it patrols from home
 const HELI_FLOAT = 0.5         // how high above its marker's floor it flies
+const GECKO_SPEED = 0.03        // a gecko's patrol speed along its wall
+const GECKO_RANGE = 6          // how far it patrols from home
+const CLIMB_SPEED = 0.06       // climbing speed on a wall, holding a gecko
+const CLIMB_POP = 0.16         // upward speed when you climb over the top of a wall
 const DIZZY_FRAMES = 90        // a thrown chicken is harmless this long after landing
 const FADE_FRAMES = 20         // scene changes: this long to black, and this long back
 const DONE_MIN_FRAMES = 15     // the "level complete" screen shows at least this long before X/O continues
@@ -57,12 +61,12 @@ const STARS_PER_DOOR = 3       // each level needs this many more stars than the
 const V = {                    // vox models (also the scene markers' numbers)
   HERO: 0, HERO_STEP_A: 1, HERO_STEP_B: 2, CHICKEN_A: 3, CHICKEN_B: 4,
   STAR: 5, COIN: 6, DOOR: 7, TREE: 8, BOX: 9, ROCK: 10, SHADOW: 11, SIGN: 12,
-  ROCKET: 13, LAUNCHER: 14, BUTTON: 15, KEY: 16, LOCK: 17, HELI: 18, PROPELLER: 19,
+  ROCKET: 13, LAUNCHER: 14, BUTTON: 15, KEY: 16, LOCK: 17, HELI: 18, PROPELLER: 19, GECKO: 20,
 }
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
   SPIN: 13, GRAB: 14, THROW: 15, CLUCK: 16, POOF: 17, STAR: 18, FLAP: 19, DOOR: 20, BLIP: 21,
-  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27, PROPELLER: 28,
+  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27, PROPELLER: 28, CLING: 29,
 }
 const T = { WATER: 7, LAVA: 10, BOUNCE: 15 }   // tiles with an effect when you stand on them
 const HURTS = [T.WATER, T.LAVA]                  // tiles that send you (or an object) back
@@ -95,8 +99,8 @@ const LEVELS = [
     spinMap('cube 2', [0.5, 0, 0], 90)                 // tips forward a quarter turn, then rests 1.5 s
     spinMap('cube 3', [0, 0, 0.5], 90)                 // rolls sideways a quarter turn, then rests
   } },
-  { name: 'level 8', scene: 8 },
-  { name: 'level 9', scene: 9 },
+  { name: 'helicopter heights', scene: 8 },
+  { name: 'gecko wall', scene: 9 },
   { name: 'level 10', scene: 10 },
   { name: 'level 11', scene: 11 },
   { name: 'level 12', scene: 12 },
@@ -146,6 +150,7 @@ const SIGN_LINES = [
   "Throw the key at a lock to open its door. Spin at the lock to take the key back out. One key, two locks...",
   "The lift only rises while the button is down. Stand on the lift and throw the box onto the button!",
   "Grab the helicopter with a spin. Hold jump at the top of a jump and its propeller keeps you up!",
+  "Grab a gecko and walk into the wall to climb it. Push toward the wall to go up. Jump to let go.",
 ]
 
 // game state
@@ -195,6 +200,7 @@ class Player extends Entity {
     this.airJumps = 0              // extra jumps used since leaving the ground
     this.highJump = false          // in a high jump (spin, then jump): slower sideways, no spin lift
     this.hovering = false          // holding a helicopter and holding jump, past the top of a jump
+    this.climb = null              // while climbing a wall (holding a gecko): the wall's outward normal [nx, nz]
     this.hurtTimer = 0
     this.start = [x, y, z, yaw]
     // animation only
@@ -209,10 +215,15 @@ class Player extends Entity {
 
   update() {
     if (this.hurtTimer > 0) this.hurtTimer--
-    this.walkInput()
-    this.jumpInput()
-    this.spinInput()
-    this.physics()
+    if (this.climb) {
+      this.climbing()
+      this.spinInput()                                   // throwing the gecko lets go of the wall
+    } else {
+      this.walkInput()
+      this.jumpInput()
+      this.spinInput()
+      this.physics()
+    }
     this.checkFloor()
     this.squashSpring()
   }
@@ -298,6 +309,7 @@ class Player extends Entity {
     let obj = this.held
     this.held = null
     this.spin = 0
+    this.climb = null
     let d = stickDir()
     if (d) {                                             // toss it the way you're pushing
       obj.throwToward(d[0], d[1])
@@ -312,8 +324,11 @@ class Player extends Entity {
   physics() {
     this.vy = max(this.vy - GRAVITY, -MAX_FALL)
     if (this.mods.glide && btn(4) && this.vy < -GLIDE_FALL) this.vy = -GLIDE_FALL
-    // hovering: from the top of a jump on, holding jump holds your height
-    this.hovering = this.mods.hover && btn(4) && !this.grounded && this.vy <= 0
+    // hovering: from the top of a jump on, holding jump holds your height (only with air under you:
+    // standing still on a floor isn't hovering, and holding jump there mustn't stop you jumping)
+    let floor = groundBelow(this.x, this.y + 0.1, this.z)
+    let inAir = !this.grounded && (floor == null || this.y - floor > 0.05)
+    this.hovering = this.mods.hover && btn(4) && inAir && this.vy <= 0
     if (this.hovering) {
       this.vy = 0
       if (ticks % 8 == 0) sfx(S.PROPELLER)
@@ -323,6 +338,58 @@ class Player extends Entity {
     this.grounded = moveBody(this).grounded
     if (this.grounded) { this.airSpinUsed = false; this.airJumps = 0; this.highJump = false }
     if (this.grounded && !was && this.vyPre < -0.05) this.land(-this.vyPre)
+    if (this.mods.climb) this.tryClimb()
+  }
+
+  // ---- climbing (holding a gecko)
+  // is there a wall block just behind you (opposite the normal n), h above your feet?
+  wallBehind(n, h) {
+    return tileAt(this.x - n[0] * (this.r + 0.3), this.y + h, this.z - n[1] * (this.r + 0.3)) != 0
+  }
+
+  // walking into a wall (one at least 2 blocks tall, not a step) grabs onto it
+  tryClimb() {
+    let d = stickDir()
+    if (!d) return
+    let n = abs(d[0]) > abs(d[1]) ? [-Math.sign(d[0]), 0] : [0, -Math.sign(d[1])]   // the wall faces back at you
+    if (!this.wallBehind(n, this.r) || !this.wallBehind(n, this.r + 1)) return
+    this.climb = n
+    this.vx = this.vy = this.vz = 0
+    this.highJump = false
+    sfx(S.CLING)
+  }
+
+  // On the wall: pushing toward it climbs, away goes down, sideways moves along it (all as the
+  // camera sees it). Jump lets go. At the top you pop up over the edge; at a side edge you fall.
+  climbing() {
+    let n = this.climb, t = [-n[1], n[0]]               // out of the wall, and along it
+    let d = stickDir(), up = 0, side = 0
+    if (d) { up = -(d[0] * n[0] + d[1] * n[1]); side = d[0] * t[0] + d[1] * t[1] }
+    this.vx = t[0] * side * CLIMB_SPEED - n[0] * 0.02  // a little press into the wall keeps you on it
+    this.vz = t[1] * side * CLIMB_SPEED - n[1] * 0.02
+    this.vy = up * CLIMB_SPEED
+    this.facing = yaw_to(-n[0], -n[1])
+    let grounded = moveBody(this).grounded
+    this.walk = d ? this.walk + 1 : 0
+    if (this.walk > 0 && this.walk % 16 == 0) sfx(S.STEP)
+
+    if (btnp(4)) {                                       // jump off
+      this.climb = null
+      this.vy = JUMP * 0.8
+      sfx(S.JUMP)
+      return
+    }
+    if (!this.wallBehind(n, this.r)) {                   // the wall ends at chest height...
+      this.climb = null
+      if (up > 0 && this.wallBehind(n, -0.1)) {          // ...at the top: pop up over the edge
+        this.vy = CLIMB_POP
+        this.x -= n[0] * 0.1; this.z -= n[1] * 0.1
+        sfx(S.JUMP)
+      }
+      return
+    }
+    if (grounded && up < 0) this.climb = null           // climbed back down to the floor
+    this.grounded = false
   }
 
   // touching down at a fall speed: a squash and a ring of dust, both bigger for harder landings
@@ -342,6 +409,7 @@ class Player extends Entity {
   hurt() {
     if (this.hurtTimer > 0 && this.y > FALL_OUT_Y) return
     if (this.held) { this.held.release(); this.held = null }
+    this.climb = null
     sfx(S.HIT)
     ;[this.x, this.y, this.z, this.facing] = this.start
     this.vx = this.vy = this.vz = 0
@@ -459,7 +527,7 @@ class FinishCoin extends Collectible {
 
 // ---------------------------------------------------------------- 6. objects
 // Things you can pick up and throw. x, y, z is the bottom middle.
-const NO_MODS = { speed: 1, jump: 1, airJumps: 0, glide: false, hover: false }
+const NO_MODS = { speed: 1, jump: 1, airJumps: 0, glide: false, hover: false, climb: false }
 
 class GameObject extends Entity {
   constructor(x, y, z, model) {
@@ -741,6 +809,84 @@ class Heli extends GameObject {
     // the propeller: spinning while it flies or while you hover, still otherwise
     let spinning = flying || (this.held && player.hovering)
     vox(V.PROPELLER, this.x, this.y + bob + 0.85, this.z, 0, spinning ? time() * 4 : yaw, 0)
+  }
+}
+
+// A gecko: clings to a wall, patrolling GECKO_RANGE blocks along it and back home, turning where the
+// wall ends. Its marker sits on the wall's face, its yaw the way it faces (out of the wall). Touching
+// it hurts, unless you spin into it. Held, it lets you climb walls (see Player.climbing); while you
+// climb, it sits between you and the wall, belly to the wall. Off its wall (thrown, or dropped when
+// you're hurt), it falls, lies dizzy a while, then pops back to where it started.
+class Gecko extends GameObject {
+  constructor(x, y, z, yaw) {
+    super(x, y, z, V.GECKO)
+    this.yaw = yaw
+    this.spawn = [x, y, z, yaw]
+    this.hw = 0.3; this.h = 0.9; this.r = 0.3
+    this.enemy = true
+    this.throwLift = 0.12
+    this.dizzy = 0
+    this.onWall = true
+    this.home = [x, z]
+    this.out = true
+  }
+  get holdMods() { return { ...NO_MODS, climb: true } }
+
+  pickUp(carrier) { super.pickUp(carrier); this.onWall = false; this.dizzy = 0 }
+  land() { super.land(); this.dizzy = DIZZY_FRAMES }
+  respawn() {
+    entities.push(new Puff(this.x, this.y, this.z))
+    ;[this.x, this.y, this.z, this.yaw] = this.spawn
+    this.vx = this.vy = this.vz = 0
+    this.thrown = false; this.dizzy = 0
+    this.onWall = true
+    this.home = [this.x, this.z]; this.out = true
+  }
+  defeat() {
+    this.dead = true
+    sfx(S.POOF)
+    entities.push(new Puff(this.x, this.y, this.z))
+  }
+
+  update() {
+    if (this.held) return
+    if (!this.onWall) {                                  // off its wall: fall, lie dizzy, go back
+      super.update()
+      if (this.grounded && !this.thrown && this.dizzy == 0) this.dizzy = DIZZY_FRAMES
+      if (this.dizzy > 0 && --this.dizzy == 0) this.respawn()
+      return
+    }
+    this.patrol()
+    this.touchHurts()
+  }
+
+  patrol() {
+    let [nx, , nz] = dir3(this.yaw), t = [-nz, nx], sign = this.out ? 1 : -1
+    let ax = this.x + t[0] * sign * 0.5, az = this.z + t[1] * sign * 0.5   // just ahead along the wall
+    let wallGoes = tileAt(ax - nx * 0.2, this.y + this.h / 2, az - nz * 0.2) != 0
+    let blocked = tileAt(ax + nx * 0.2, this.y + this.h / 2, az + nz * 0.2) != 0
+    let gone = dist([this.x, this.z], this.home)
+    if (this.out && (gone >= GECKO_RANGE || !wallGoes || blocked)) { this.out = false; return }
+    if (!this.out && (gone < GECKO_SPEED * 2 || !wallGoes || blocked)) { this.out = true; return }
+    this.x += t[0] * sign * GECKO_SPEED
+    this.z += t[1] * sign * GECKO_SPEED
+    this.walk = (this.walk || 0) + 1
+  }
+
+  updateLate() {
+    let c = this.carrier
+    if (!c || !c.climb) return super.updateLate()
+    let n = c.climb                                      // on the wall: between you and it, belly to it
+    this.x = c.x - n[0] * (c.r + 0.25); this.y = c.y + 0.55; this.z = c.z - n[1] * (c.r + 0.25)   // peeking over your head
+    this.yaw = yaw_to(n[0], n[1])
+    this.grabT = GRAB_FRAMES
+  }
+
+  draw() {
+    if (!this.onWall && !this.held) drawShadow(this.x, this.y, this.z, 0.6)
+    let wiggle = this.onWall || (this.held && this.carrier.climb) ? 0.04 * sin((this.walk || 0) / 10 + time()) : 0
+    let yaw = this.dizzy > 0 ? this.yaw + time() * 2 : this.yaw
+    vox(this.model, this.x, this.y, this.z, 0, yaw, wiggle)
   }
 }
 
@@ -1178,6 +1324,7 @@ function spawn(v, x, y, z, yaw) {
     case V.ROCK: return new Rock(x, y, z)
     case V.CHICKEN_A: return new Chicken(x, y, z, yaw)
     case V.HELI: return new Heli(x, y, z, yaw)
+    case V.GECKO: return new Gecko(x, y, z, yaw)
     case V.SIGN: return new Signpost(x, y, z, yaw)
     case V.ROCKET: return new Rocket(x, y, z, yaw)
     case V.LAUNCHER: return new Launcher(x, y, z, yaw)
