@@ -821,7 +821,7 @@ class Heli extends GameObject {
 // A gecko. It starts on a wall: its marker sits on the wall's face, its yaw the way it faces (out of
 // the wall), and it crawls GECKO_RANGE blocks along the wall and back, head first, turning where the
 // wall ends. Touching it hurts, unless you spin into it. Held, it lets you climb walls (see
-// Player.climbing); while you climb, it crawls on the wall in front of you, belly to the wall. Thrown
+// Player.climbing); while you climb, it crawls on the wall above your head, belly to the wall. Thrown
 // or dropped, it falls, lies dizzy a while, then walks the floor like a chicken.
 class Gecko extends GameObject {
   constructor(x, y, z, yaw) {
@@ -838,7 +838,7 @@ class Gecko extends GameObject {
   }
   get holdMods() { return { ...NO_MODS, climb: true } }
 
-  pickUp(carrier) { super.pickUp(carrier); this.state = 'loose'; this.dizzy = 0; this.h = 0.4 }
+  pickUp(carrier) { super.pickUp(carrier); this.state = 'loose'; this.dizzy = 0; this.h = 0.4; this.walk = 0 }
   release() { super.release(); this.state = 'loose' }
   land() { super.land(); this.dizzy = DIZZY_FRAMES }
   defeat() {
@@ -880,9 +880,10 @@ class Gecko extends GameObject {
 
   updateLate() {
     let c = this.carrier
+    if (c && !c.climb) this.walk++                       // on your head: legs paddling, trying to get away
     if (!c || !c.climb) return super.updateLate()
-    let n = c.climb                                      // on the wall in front of you: its belly on the wall's face
-    this.x = c.x - n[0] * c.r; this.y = c.y + 0.2; this.z = c.z - n[1] * c.r
+    let n = c.climb                                      // on the wall above your head: its belly on the wall's face
+    this.x = c.x - n[0] * c.r; this.y = c.y + 0.8; this.z = c.z - n[1] * c.r
     this.yaw = yaw_to(n[0], n[1])
     this.grabT = GRAB_FRAMES
   }
@@ -895,13 +896,17 @@ class Gecko extends GameObject {
       let dir = c ? c.climbDir : [this.out ? 1 : -1, 0]   // [along the wall, up]
       let frame = walk > 0 ? [V.GECKO, V.GECKO_B][flr(walk / 8) % 2] : V.GECKO
       let roll = Math.atan2(dir[0], dir[1]) / (2 * Math.PI)   // head up is roll 0; along the wall is a quarter turn
-      vox(frame, this.x, this.y + (c ? 0 : 0.45), this.z, 0, this.yaw, roll)   // wall geckos: centered on their spot
+      if (walk > 0) roll += gait(walk, 8).sway           // the walk cycle's sway, turning about the wall
+      let cy = c ? c.y + 1.25 : this.y + this.h / 2      // the wall model's pivot is its middle; held, above your head
+      vox(frame, this.x, cy, this.z, 0, this.yaw, roll)
       return
     }
     // on the floor, flying, or on your head: lying flat, head the way it faces
     if (!this.held) drawShadow(this.x, this.y, this.z, 0.6)
-    let frame = this.walk > 0 && this.state == 'floor' ? [V.GECKO_FLOOR, V.GECKO_FLOOR_B][flr(this.walk / 6) % 2] : V.GECKO_FLOOR
-    let yaw = this.dizzy > 0 ? this.yaw + time() * 2 : this.yaw
+    let moving = this.walk > 0 && (this.state == 'floor' || this.held)   // walking, or paddling on your head
+    let frame = moving ? [V.GECKO_FLOOR, V.GECKO_FLOOR_B][flr(this.walk / 6) % 2] : V.GECKO_FLOOR
+    let yaw = this.yaw + (moving ? gait(this.walk, 6).sway : 0)   // the walk cycle's sway
+    if (this.dizzy > 0) yaw = this.yaw + time() * 2
     vox(frame, this.x, this.y, this.z, 0, yaw, 0)
   }
 }
