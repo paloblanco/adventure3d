@@ -1,0 +1,7 @@
+name propeller
+speed 1 loop 0 0
+# pitch wave volume effect
+22 6 2 0
+26 6 3 0
+22 6 2 0
+26 6 2 5

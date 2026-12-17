@@ -7,7 +7,7 @@
 //
 // How the code is laid out:
 //   1. tuning numbers          5. collectibles: Star, FinishCoin
-//   2. asset numbers           6. objects: GameObject, Box, Rock, Chicken, Rocket, Launcher, Button, Key, Lock
+//   2. asset numbers           6. objects: GameObject, Box, Rock, Chicken, Heli, Rocket, Launcher, Button, Key, Lock
 //   3. levels, cameras, signs  7. scenery: Door, Signpost, Decor, Puff
 //   4. Entity and Player       8. physics, dust, camera, game flow, save data, _init/_update/_draw
 //
@@ -34,6 +34,9 @@ const PICK_RANGE = 1.5         // how close (center to center) a spin reaches
 const HURT_FRAMES = 60         // blinking, unhurtable time after a hit
 const FALL_OUT_Y = -3          // below this you (or an object) are lost
 const CHICKEN_SPEED = 0.04
+const HELI_SPEED = 0.04         // a helicopter's patrol speed
+const HELI_RANGE = 6           // how far it patrols from home
+const HELI_FLOAT = 0.5         // how high above its marker's floor it flies
 const DIZZY_FRAMES = 90        // a thrown chicken is harmless this long after landing
 const FADE_FRAMES = 20         // scene changes: this long to black, and this long back
 const DONE_MIN_FRAMES = 15     // the "level complete" screen shows at least this long before X/O continues
@@ -54,12 +57,12 @@ const STARS_PER_DOOR = 3       // each level needs this many more stars than the
 const V = {                    // vox models (also the scene markers' numbers)
   HERO: 0, HERO_STEP_A: 1, HERO_STEP_B: 2, CHICKEN_A: 3, CHICKEN_B: 4,
   STAR: 5, COIN: 6, DOOR: 7, TREE: 8, BOX: 9, ROCK: 10, SHADOW: 11, SIGN: 12,
-  ROCKET: 13, LAUNCHER: 14, BUTTON: 15, KEY: 16, LOCK: 17,
+  ROCKET: 13, LAUNCHER: 14, BUTTON: 15, KEY: 16, LOCK: 17, HELI: 18, PROPELLER: 19,
 }
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
   SPIN: 13, GRAB: 14, THROW: 15, CLUCK: 16, POOF: 17, STAR: 18, FLAP: 19, DOOR: 20, BLIP: 21,
-  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27,
+  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27, PROPELLER: 28,
 }
 const T = { WATER: 7, LAVA: 10, BOUNCE: 15 }   // tiles with an effect when you stand on them
 const HURTS = [T.WATER, T.LAVA]                  // tiles that send you (or an object) back
@@ -142,6 +145,7 @@ const SIGN_LINES = [
   "A button stays down only while something sits on it. Can you keep this one pressed?",
   "Throw the key at a lock to open its door. Spin at the lock to take the key back out. One key, two locks...",
   "The lift only rises while the button is down. Stand on the lift and throw the box onto the button!",
+  "Grab the helicopter with a spin. Hold jump at the top of a jump and its propeller keeps you up!",
 ]
 
 // game state
@@ -190,6 +194,7 @@ class Player extends Entity {
     this.airSpinUsed = false
     this.airJumps = 0              // extra jumps used since leaving the ground
     this.highJump = false          // in a high jump (spin, then jump): slower sideways, no spin lift
+    this.hovering = false          // holding a helicopter and holding jump, past the top of a jump
     this.hurtTimer = 0
     this.start = [x, y, z, yaw]
     // animation only
@@ -307,6 +312,12 @@ class Player extends Entity {
   physics() {
     this.vy = max(this.vy - GRAVITY, -MAX_FALL)
     if (this.mods.glide && btn(4) && this.vy < -GLIDE_FALL) this.vy = -GLIDE_FALL
+    // hovering: from the top of a jump on, holding jump holds your height
+    this.hovering = this.mods.hover && btn(4) && !this.grounded && this.vy <= 0
+    if (this.hovering) {
+      this.vy = 0
+      if (ticks % 8 == 0) sfx(S.PROPELLER)
+    }
     this.vyPre = this.vy
     let was = this.grounded
     this.grounded = moveBody(this).grounded
@@ -448,7 +459,7 @@ class FinishCoin extends Collectible {
 
 // ---------------------------------------------------------------- 6. objects
 // Things you can pick up and throw. x, y, z is the bottom middle.
-const NO_MODS = { speed: 1, jump: 1, airJumps: 0, glide: false }
+const NO_MODS = { speed: 1, jump: 1, airJumps: 0, glide: false, hover: false }
 
 class GameObject extends Entity {
   constructor(x, y, z, model) {
@@ -471,7 +482,8 @@ class GameObject extends Entity {
   }
 
   get held() { return this.carrier != null }
-  // what holding it does to the carrier: speed and jump multipliers, extra air jumps, gliding
+  // what holding it does to the carrier: speed and jump multipliers, extra air jumps, gliding,
+  // hovering (start from NO_MODS and change what's different)
   get holdMods() { return NO_MODS }
   canPickUp() { return !this.held }
   center() { return { x: this.x, y: this.y + this.h / 2, z: this.z } }
@@ -600,7 +612,7 @@ class Rock extends GameObject {
     this.throwSpeed = 0.1
     this.throwLift = 0.06
   }
-  get holdMods() { return { speed: 0.6, jump: 0.7, airJumps: 0, glide: false } }
+  get holdMods() { return { ...NO_MODS, speed: 0.6, jump: 0.7 } }
   land() { super.land(); sfx(S.STEP) }
 }
 
@@ -616,7 +628,7 @@ class Chicken extends GameObject {
     this.dizzy = 0
     this.walk = 0                                        // walk-cycle counter, for the animation
   }
-  get holdMods() { return { speed: 1, jump: 1, airJumps: 1, glide: true } }
+  get holdMods() { return { ...NO_MODS, airJumps: 1, glide: true } }
 
   pickUp(carrier) { super.pickUp(carrier); this.dizzy = 0; sfx(S.CLUCK) }
   land() { super.land(); this.dizzy = DIZZY_FRAMES }
@@ -666,6 +678,72 @@ class Chicken extends GameObject {
   }
 }
 
+// A helicopter: floats HELI_FLOAT above the floor, patrolling HELI_RANGE blocks the way its marker
+// faces (or up to a wall) and back home again. Touching it hurts, unless you spin into it. Held, it
+// lets you hover: past the top of a jump, hold jump to stay at that height (let go and hold again to
+// hover again). Thrown, it falls in an arc, lands dizzy, then floats back up and patrols from there.
+class Heli extends GameObject {
+  constructor(x, y, z, yaw) {
+    super(x, y, z, V.HELI)
+    this.yaw = yaw
+    this.hw = 0.35; this.h = 0.65; this.r = 0.33
+    this.enemy = true
+    this.throwLift = 0.12
+    this.dizzy = 0
+    this.setHome()
+  }
+  get holdMods() { return { ...NO_MODS, hover: true } }
+
+  // patrol from where it is now: out along its yaw, then back here
+  setHome() {
+    this.home = [this.x, this.z]
+    this.floatY = this.y + HELI_FLOAT
+    this.out = true
+  }
+  pickUp(carrier) { super.pickUp(carrier); this.dizzy = 0 }
+  land() { super.land(); this.dizzy = DIZZY_FRAMES }
+  defeat() {
+    this.dead = true
+    sfx(S.POOF)
+    entities.push(new Puff(this.x, this.y, this.z))
+  }
+
+  update() {
+    if (this.held) return
+    if (this.thrown || this.dizzy > 0) {                 // falling from a throw, or dizzy on the floor
+      super.update()
+      if (this.dizzy > 0 && --this.dizzy == 0) this.setHome()   // patrol from here
+      return
+    }
+    this.patrol()
+    this.touchHurts()
+  }
+
+  patrol() {
+    this.vy = (this.floatY - this.y) * 0.1                // ease to its flying height
+    let [dx, , dz] = dir3(this.yaw), sign = this.out ? 1 : -1
+    let gone = dist([this.x, this.z], this.home)
+    let ahead = tileAt(this.x + dx * sign * 0.6, this.y + 0.3, this.z + dz * sign * 0.6) != 0
+    if (this.out && (gone >= HELI_RANGE || ahead)) { this.out = false; sign = -1 }
+    else if (!this.out && (gone < HELI_SPEED * 2 || ahead)) { this.out = true; sign = 1 }
+    this.vx = dx * sign * HELI_SPEED
+    this.vz = dz * sign * HELI_SPEED
+    moveBody(this)                                       // no gravity
+    this.grounded = false
+  }
+
+  draw() {
+    let flying = !this.held && !this.thrown && this.dizzy == 0
+    if (!this.held) drawShadow(this.x, this.y, this.z, 0.7)
+    let bob = flying ? 0.06 * sin(time() * 1.5) : 0
+    let yaw = this.dizzy > 0 ? this.yaw + time() * 2 : this.yaw
+    vox(this.model, this.x, this.y + bob, this.z, 0, yaw, 0)
+    // the propeller: spinning while it flies or while you hover, still otherwise
+    let spinning = flying || (this.held && player.hovering)
+    vox(V.PROPELLER, this.x, this.y + bob + 0.85, this.z, 0, spinning ? time() * 4 : yaw, 0)
+  }
+}
+
 // A rocket: flies straight ahead until it hits something or ROCKET_LIFE frames pass, then blows up.
 // Touching it hurts, unless you spin into it: then you're holding it, and you run 1.5 times as fast.
 // Thrown, it flies straight the way you toss it (a long-range shot); dropped, it flies on the way it faces.
@@ -681,7 +759,7 @@ class Rocket extends GameObject {
     this.age = 0
     this.fly(ROCKET_SPEED)
   }
-  get holdMods() { return { speed: 1.5, jump: 1, airJumps: 0, glide: false } }
+  get holdMods() { return { ...NO_MODS, speed: 1.5 } }
 
   fly(speed) {                                           // straight ahead, and a fresh flight time
     let [dx, , dz] = dir3(this.yaw)
@@ -1099,6 +1177,7 @@ function spawn(v, x, y, z, yaw) {
     case V.BOX: return new Box(x, y, z)
     case V.ROCK: return new Rock(x, y, z)
     case V.CHICKEN_A: return new Chicken(x, y, z, yaw)
+    case V.HELI: return new Heli(x, y, z, yaw)
     case V.SIGN: return new Signpost(x, y, z, yaw)
     case V.ROCKET: return new Rocket(x, y, z, yaw)
     case V.LAUNCHER: return new Launcher(x, y, z, yaw)
