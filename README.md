@@ -21,15 +21,18 @@ Walk around a hub and step through doors into levels. Each level ends at a big c
 - **Chicken**: walks back and forth and pecks you if you touch it. Spin into it to grab it: while held, it gives you a double jump, and holding jump makes you glide.
 - A thrown object that hits a chicken knocks it out.
 - **Signpost**: walk up to one to read a tip.
-- **Button**: pressed while you, a box, a chicken or anything else rests on it. Buttons work things in the level, like the drawbridge in level 5.
+- **Buttons**: a red button is on while you, a box, a chicken or anything else rests on it. A blue button stays on once pressed; a purple one flips on and off each time it's pressed; an orange one stays on for a few seconds, ticking. Buttons work things in the level, like the drawbridge in level 5 (level 10 shows them all).
+- **On-off blocks**: red and blue blocks that are solid or see-through depending on a button (level 11).
 - **Key and lock**: throw a key at a lock (or set it down next to it) and it goes in, turning the lock on (like a pressed button). Spin at the lock to take the key back out. Level 6 has one key and two locks.
 - **Helicopter**: floats back and forth and hurts to touch. Spin into it to grab it: past the top of a jump, hold jump to hover at that height.
 - **Gecko**: clings to walls and patrols along them; hurts to touch. Spin into it to grab it, then walk into a wall to climb it: push toward the wall to go up, sideways to move along it, jump to let go. At the top you pop up onto it. Thrown or dropped, a gecko walks the floor instead.
+- **Turtle**: walks around and hurts to touch. Grab it and it hides in its shell; throw it and the shell slides, bouncing off walls, knocking out enemies, pressing buttons and picking up stars (level 12). Any thrown thing picks up stars.
+- **Bomb**: picking it up lights the fuse; throw it before it goes off. The blast breaks cracked blocks and knocks out enemies (level 13). Rockets blow up the same way.
 - **Rocket**: fired from a **launcher**. Flies straight and blows up on whatever it hits (or after 7 seconds). Grab one with a spin to run 1.5x as fast, or throw it as a long-range shot.
 
 ## Playing and editing
 
 - In the IDE: open `adventure3d.b3d.json`. After saving there, `b3d unpack adventure3d.b3d.json .` brings the changes back into this folder.
 - From a terminal: `b3d serve .` plays it in your browser and reloads on every save.
-- Levels are scenes (Scene tab). Move or add vox markers to place things: 0 hero start, 3 chicken, 5 star, 6 finish coin, 7 door (hub), 9 box, 10 rock, 12 signpost, 13 rocket, 14 launcher, 15 button (its yaw is its id), 16 key, 17 lock (its yaw is its id), 18 helicopter, 20 gecko (on a wall face; yaw = the way it faces) (its yaw picks its line in `SIGN_LINES` in `main.js`). Any other model is drawn as scenery.
+- Levels are scenes (Scene tab). Move or add vox markers to place things: 0 hero start, 3 chicken, 5 star, 6 finish coin, 7 door (hub), 9 box, 10 rock, 12 signpost, 13 rocket, 14 launcher, 15 button, 24 stay button, 25 toggle button, 26 timed button (a button's yaw is its id; for a timed one it's seconds × 10 + id, so 30 = 3 seconds on id 0), 16 key, 17 lock (its yaw is its id), 18 helicopter, 20 gecko (on a wall face; yaw = the way it faces), 27 turtle, 30 bomb (its yaw picks its line in `SIGN_LINES` in `main.js`). Any other model is drawn as scenery.
 - Updating the web version: `sh tools/publish.sh` rebuilds the cart and the playable files at the repo root (`index.html`, `adventure3d.js` and the app files), which GitHub Pages serves. Commit and push them.

@@ -132,11 +132,11 @@
       ]
     },
     {
-      "name": "level 10",
+      "name": "button gallery",
       "size": [
-        12,
+        25,
         8,
-        30
+        20
       ],
       "origin": [
         0,
@@ -145,11 +145,11 @@
       ]
     },
     {
-      "name": "level 11",
+      "name": "switch blocks",
       "size": [
-        12,
-        8,
-        30
+        16,
+        10,
+        40
       ],
       "origin": [
         0,
@@ -158,11 +158,11 @@
       ]
     },
     {
-      "name": "level 12",
+      "name": "turtle trouble",
       "size": [
-        12,
+        20,
         8,
-        30
+        24
       ],
       "origin": [
         0,
@@ -171,11 +171,11 @@
       ]
     },
     {
-      "name": "level 13",
+      "name": "bombs away",
       "size": [
-        12,
+        18,
         8,
-        30
+        26
       ],
       "origin": [
         0,
@@ -337,6 +337,32 @@
         1.5,
         1.5,
         1.5
+      ]
+    },
+    {
+      "name": "red blocks",
+      "size": [
+        16,
+        10,
+        40
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "blue blocks",
+      "size": [
+        16,
+        10,
+        40
+      ],
+      "origin": [
+        0,
+        0,
+        0
       ]
     }
   ],

@@ -7,7 +7,8 @@
 //
 // How the code is laid out:
 //   1. tuning numbers          5. collectibles: Star, FinishCoin
-//   2. asset numbers           6. objects: GameObject, Box, Rock, Chicken, Heli, Gecko, Rocket, Launcher, Button, Key, Lock
+//   2. asset numbers           6. objects: GameObject, Box, Rock, Chicken, Heli, Gecko, Turtle, Bomb, Rocket, Launcher,
+//                                 Button, Key, Lock
 //   3. levels, cameras, signs  7. scenery: Door, Signpost, Decor, Puff
 //   4. Entity and Player       8. physics, dust, camera, game flow, save data, _init/_update/_draw
 //
@@ -46,6 +47,13 @@ const GECKO_SPEED = 0.03        // a gecko's patrol speed along its wall
 const GECKO_RANGE = 6          // how far it patrols from home
 const CLIMB_SPEED = 0.06 * PACE   // climbing speed on a wall, holding a gecko
 const CLIMB_POP = 0.16 * PACE  // upward speed when you climb over the top of a wall
+const TURTLE_SPEED = 0.03       // a turtle's walking speed
+const SHELL_SPEED = 0.16 * PACE   // a thrown shell's sliding speed
+const SHELL_FRAMES = 6 * 60    // how long a thrown shell slides before the turtle climbs out
+const BOMB_SPEED = 0.025       // a bomb's walking speed
+const FUSE_FRAMES = 4 * 60     // a bomb blows up this long after you pick it up
+const BOMB_RETURN = 2 * 60     // a blown-up bomb walks back in at its marker after this long
+const BLAST_RADIUS = 1.8       // what a blast (bomb or rocket) reaches: cracked blocks, enemies, you
 const DIZZY_FRAMES = 90        // a thrown chicken is harmless this long after landing
 const FADE_FRAMES = 20         // scene changes: this long to black, and this long back
 const DONE_MIN_FRAMES = 15     // the "level complete" screen shows at least this long before X/O continues
@@ -68,13 +76,14 @@ const V = {                    // vox models (also the scene markers' numbers)
   STAR: 5, COIN: 6, DOOR: 7, TREE: 8, BOX: 9, ROCK: 10, SHADOW: 11, SIGN: 12,
   ROCKET: 13, LAUNCHER: 14, BUTTON: 15, KEY: 16, LOCK: 17, HELI: 18, PROPELLER: 19,
   GECKO: 20, GECKO_B: 21, GECKO_FLOOR: 22, GECKO_FLOOR_B: 23,   // on a wall (crawl frames a, b), and lying flat
+  BUTTON_STAY: 24, BUTTON_TOGGLE: 25, BUTTON_TIMED: 26, TURTLE: 27, TURTLE_B: 28, SHELL: 29, BOMB: 30, BOMB_B: 31,
 }
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
   SPIN: 13, GRAB: 14, THROW: 15, CLUCK: 16, POOF: 17, STAR: 18, FLAP: 19, DOOR: 20, BLIP: 21,
-  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27, PROPELLER: 28, CLING: 29,
+  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27, PROPELLER: 28, CLING: 29, SWITCH: 30, TICK: 31, FUSE: 32,
 }
-const T = { WATER: 7, LAVA: 10, BOUNCE: 15 }   // tiles with an effect when you stand on them
+const T = { WATER: 7, LAVA: 10, BOUNCE: 15, CRACKED: 19 }   // tiles with an effect (cracked: blasts break it)
 const HURTS = [T.WATER, T.LAVA]                  // tiles that send you (or an object) back
 
 // ---------------------------------------------------------------- 3. levels
@@ -107,10 +116,21 @@ const LEVELS = [
   } },
   { name: 'helicopter heights', scene: 8 },
   { name: 'gecko wall', scene: 9 },
-  { name: 'level 10', scene: 10 },
-  { name: 'level 11', scene: 11 },
-  { name: 'level 12', scene: 12 },
-  { name: 'level 13', scene: 13 },
+  { name: 'button gallery', scene: 10, init() {
+    // one lane per kind of button: hold (0), stay (1), toggle (2), timed (3); each opens its door
+    for (let i = 0; i < 4; i++) {
+      let x = 2 + 6 * i
+      moveMap(`door ${i + 1}`, { pos: [x, 2, 12] }, { pos: [x, 6, 12] }, () => signal(i))
+    }
+  } },
+  { name: 'switch blocks', scene: 11, init() {
+    onOffMap('red', () => signal(0))                   // red while the switch is on...
+    onOffMap('blue', () => !signal(0))                 // ...blue while it's off
+  } },
+  { name: 'turtle trouble', scene: 12, init() {
+    moveMap('door', { pos: [1, 2, 14] }, { pos: [1, 6, 14] }, () => signal(0))   // the far timed button
+  } },
+  { name: 'bombs away', scene: 13 },
   { name: 'level 14', scene: 14 },
   { name: 'level 15', scene: 15 },
   { name: 'level 16', scene: 16 },
@@ -157,6 +177,13 @@ const SIGN_LINES = [
   "The lift only rises while the button is down. Stand on the lift and throw the box onto the button!",
   "Grab the helicopter with a spin. Hold jump at the top of a jump and its propeller keeps you up!",
   "Grab a gecko and walk into the wall to climb it. Push toward the wall to go up. Jump to let go.",
+  "A blue button stays down for good once it's pressed.",
+  "A purple button flips on or off each time it's pressed. It glows green while it's on.",
+  "An orange button stays on for a few seconds after it's pressed. Hurry!",
+  "A red button only works while something sits on it.",
+  "Red blocks are solid while the switch is on, blue blocks while it's off. Hit a purple button to flip them.",
+  "Grab a turtle and it hides in its shell. Throw it: it slides, bounces off walls, presses buttons and grabs stars.",
+  "Grab a bomb to light its fuse, then throw it! Blasts break cracked blocks. Rockets blast them too.",
 ]
 
 // game state
@@ -176,6 +203,9 @@ let cam = { x: 0, y: 0, z: 0, ...CAM_DEFAULT }   // the point it follows (easing
 let camDefault = CAM_DEFAULT   // this scene's camera (see cameraDefault)
 let camZones = []              // this scene's camera zones: { from, to, cam }
 let namedMaps = {}             // this scene's named map placements: { name: map number }
+let solidMaps = []             // the maps you collide with: levelMaps less any switched off (see onOffMap)
+let ghostMaps = new Set()      // maps switched off: drawn see-through, not solid
+let toggles = {}               // toggle buttons' state, by id (all toggle buttons with an id share it)
 let bits = []                  // dust and smoke: { x, y, z, vx, vy, vz, c, s, life, g, drag }
 let progress = { stars: {}, best: {} }   // saved: stars found and best times, by scene number
 
@@ -625,7 +655,7 @@ class GameObject extends Entity {
       if (this.thrown) this.land()
       this.vx *= 0.7; this.vz *= 0.7                     // friction
     }
-    if (this.thrown) this.hitEnemies()
+    if (this.thrown) { this.hitEnemies(); this.collectStars() }
     let sunk = this.grounded && HURTS.includes(tileAt(this.x, this.y - 0.1, this.z))
     if (this.y < FALL_OUT_Y || sunk) this.respawn()
   }
@@ -645,17 +675,23 @@ class GameObject extends Entity {
   }
 
   // knock out any enemy it's touching (while thrown); true if it hit one
-  hitEnemies() {
+  hitEnemies(bounce = true) {
     let hit = false
     for (let e of entities) {
       if (e == this || !e.enemy || e.held || e.dead) continue
       if (dist(e.center(), this.center()) < this.hw + e.hw) {
         e.defeat()
-        this.vx *= -0.3; this.vz *= -0.3                 // bounce off
+        if (bounce) { this.vx *= -0.3; this.vz *= -0.3 }   // bounce off (a sliding shell plows on)
         hit = true
       }
     }
     return hit
+  }
+
+  // a thrown thing picks up any star it flies through
+  collectStars() {
+    for (let e of entities)
+      if (e instanceof Star && !e.found && dist(e.center(), this.center()) < e.reach + this.hw) e.collect()
   }
 
   // for enemies: hurt the player on touch, unless they're spinning (that's how they grab it)
@@ -916,6 +952,140 @@ class Gecko extends GameObject {
   }
 }
 
+// A turtle: walks like a chicken, and touching it hurts unless you spin into it. Picked up, it
+// hides in its shell. Thrown straight down (no direction), it lies stunned, then walks off again.
+// Thrown in a direction, the shell slides along the floor for SHELL_FRAMES, bouncing off walls,
+// knocking out enemies, pressing buttons, picking up stars and skimming over lava and water, then
+// the turtle climbs out (and sinks, if it's on lava or water).
+class Turtle extends GameObject {
+  constructor(x, y, z, yaw) {
+    super(x, y, z, V.TURTLE)
+    this.yaw = yaw
+    this.hw = 0.4; this.h = 0.6; this.r = 0.3
+    this.enemy = true
+    this.state = 'walk'                                  // 'walk', 'shell' (held, stunned or falling) or 'slide'
+    this.dizzy = 0
+    this.slideT = 0
+    this.walk = 0
+  }
+
+  pickUp(carrier) { super.pickUp(carrier); this.state = 'shell'; this.dizzy = 0 }
+  release() { super.release(); this.state = 'shell' }
+  throwToward(dx, dz) {                                // off it slides
+    super.throwToward(dx, dz)
+    this.vx = dx * SHELL_SPEED; this.vz = dz * SHELL_SPEED; this.vy = 0
+    this.state = 'slide'
+    this.slideT = SHELL_FRAMES
+  }
+  land() { super.land(); this.dizzy = DIZZY_FRAMES }
+  respawn() { super.respawn(); this.state = 'walk'; this.dizzy = 0 }
+  defeat() {
+    this.dead = true
+    sfx(S.POOF)
+    entities.push(new Puff(this.x, this.y, this.z))
+  }
+
+  update() {
+    if (this.held) return
+    if (this.state == 'slide') return this.slide()
+    if (this.state == 'walk' && this.grounded) { this.walkFloor(TURTLE_SPEED); this.walk++ }
+    super.update()
+    if (this.state == 'shell' && this.grounded && !this.thrown && this.dizzy == 0) this.dizzy = DIZZY_FRAMES
+    if (this.dizzy > 0 && --this.dizzy == 0) this.state = 'walk'   // out it comes
+    if (this.state == 'walk') this.touchHurts()
+  }
+
+  slide() {
+    let vx = this.vx, vz = this.vz
+    this.vy = max(this.vy - GRAVITY, -MAX_FALL)
+    this.grounded = moveBody(this).grounded
+    if (abs(this.vx) < abs(vx) * 0.5) { this.vx = -vx; sfx(S.STEP) }   // a wall: bounce back
+    if (abs(this.vz) < abs(vz) * 0.5) { this.vz = -vz; sfx(S.STEP) }
+    this.hitEnemies(false)
+    this.collectStars()
+    if (this.grounded && this.slideT % 6 == 0) dustRing(this.x, this.y, this.z, 0.3, 2, 0.02)
+    if (--this.slideT <= 0) { this.state = 'walk'; this.thrown = false; this.vx = this.vz = 0 }
+    if (this.y < FALL_OUT_Y) this.respawn()              // (a sliding shell skims over lava and water)
+  }
+
+  draw() {
+    if (!this.held) drawShadow(this.x, this.y, this.z, 0.8)
+    if (this.state != 'walk') {                         // in its shell
+      let yaw = this.state == 'slide' ? time() * 3 : this.yaw
+      if (this.dizzy > 0 && this.dizzy < 30) yaw = this.yaw + 0.03 * sin(time() * 8)   // about to come out: a wobble
+      return vox(V.SHELL, this.x, this.y, this.z, 0, yaw, 0)
+    }
+    let g = gait(this.walk, 8)
+    let frame = this.walk > 0 ? [V.TURTLE, V.TURTLE_B][flr(this.walk / 8) % 2] : V.TURTLE
+    vox(frame, this.x, this.y + g.hop * 0.3, this.z, 0, this.yaw + g.sway, 0)
+  }
+}
+
+// A bomb: walks about harmlessly. Pick it up and its fuse lights: FUSE_FRAMES later it blows up
+// (explode: cracked blocks break, enemies are knocked out, and you're hurt if you're close, or still
+// holding it). Anything thrown into it sets it off at once. BOMB_RETURN after a blast, a new bomb
+// walks in at its marker.
+class Bomb extends GameObject {
+  constructor(x, y, z, yaw) {
+    super(x, y, z, V.BOMB)
+    this.yaw = yaw
+    this.home = [x, y, z, yaw]
+    this.hw = 0.4; this.h = 0.8; this.r = 0.4
+    this.enemy = true                                    // (so thrown things set it off; it doesn't hurt to touch)
+    this.fuse = 0                                        // frames left once lit (0: not lit)
+    this.gone = 0                                        // frames until it comes back after a blast
+    this.walk = 0
+  }
+  canPickUp() { return !this.gone && super.canPickUp() }
+  pickUp(carrier) {
+    super.pickUp(carrier)
+    if (!this.fuse) { this.fuse = FUSE_FRAMES; sfx(S.FUSE) }
+  }
+  defeat() { this.blowUp() }
+  respawn() { this.blowUp() }
+
+  blowUp() {
+    if (this.gone) return
+    if (this.held) { this.carrier.held = null; this.release() }
+    this.gone = BOMB_RETURN                              // (set first: a blast can set off other bombs)
+    explode(this.x, this.y + 0.4, this.z)
+    ;[this.x, this.y, this.z, this.yaw] = this.home     // waits at its marker, out of sight
+    this.vx = this.vy = this.vz = 0
+    this.fuse = 0; this.thrown = false; this.grounded = false
+  }
+
+  update() {
+    if (this.gone) {
+      if (--this.gone == 0) entities.push(new Puff(this.x, this.y, this.z))   // back it walks
+      return
+    }
+    if (this.fuse > 0) {
+      if (--this.fuse == 0) return this.blowUp()
+      if (this.fuse % 20 == 0) sfx(S.FUSE)
+      if (this.fuse % 3 == 0) bits.push({ x: this.x + rnd(0.2) - 0.1, y: this.y + 1.05, z: this.z + rnd(0.2) - 0.1,
+        vx: rnd(0.04) - 0.02, vy: 0.03, vz: rnd(0.04) - 0.02, c: [10, 9, 7][flr(rnd(3))], s: 0.08, life: 10, g: 0.004 })
+    }
+    if (this.held) return
+    if (!this.fuse && this.grounded && !this.thrown) { this.walkFloor(BOMB_SPEED); this.walk++ }
+    super.update()
+  }
+
+  draw() {
+    if (this.gone) return
+    if (!this.held) drawShadow(this.x, this.y, this.z, 0.8)
+    let g = gait(this.walk, 8)
+    let frame = this.walk > 0 && !this.fuse ? [V.BOMB, V.BOMB_B][flr(this.walk / 8) % 2] : V.BOMB
+    let sq = 1
+    if (this.fuse > 0) {                                 // lit: pulsing, and flashing faster as it runs out
+      sq = 1 + 0.08 * sin(time() * (this.fuse < 60 ? 6 : 2))
+      if (flr(this.fuse / (this.fuse < 60 ? 3 : 8)) % 2 == 0) fillp(0.5, 8)
+    }
+    let w = 1 / sqrt(sq)
+    vox(frame, this.x, this.y + (this.fuse ? 0 : g.hop * 0.3), this.z, 0, this.yaw + (this.fuse ? 0 : g.sway), 0, w, sq, w)
+    fillp()
+  }
+}
+
 // A rocket: flies straight ahead until it hits something or ROCKET_LIFE frames pass, then blows up.
 // Touching it hurts, unless you spin into it: then you're holding it, and you run 1.5 times as fast.
 // Thrown, it flies straight the way you toss it (a long-range shot); dropped, it flies on the way it faces.
@@ -952,7 +1122,7 @@ class Rocket extends GameObject {
     if (this.held) return
     let hit = moveBody(this)                             // no gravity
     if (hit.touched || ++this.age > ROCKET_LIFE) return this.defeat()
-    if (this.thrown) { if (this.hitEnemies()) return this.defeat() }
+    if (this.thrown) { this.collectStars(); if (this.hitEnemies()) return this.defeat() }
     else this.touchHurts()
     if (this.age % 3 == 0) {                             // a puff of smoke behind
       let [dx, , dz] = dir3(this.yaw)
@@ -965,9 +1135,7 @@ class Rocket extends GameObject {
     if (this.dead) return
     this.dead = true
     if (this.held) { this.carrier.held = null; this.release() }
-    sfx(S.BOOM)
-    entities.push(new Puff(this.x, this.y, this.z))
-    dustRing(this.x, this.y, this.z, 0.2, 14, 0.06)
+    explode(this.x, this.y + 0.2, this.z)
   }
 }
 
@@ -995,17 +1163,33 @@ class Launcher extends GameObject {
   }
 }
 
-// A button on the floor: pressed while you or any object (not held) rests on it, popping back up when
-// they leave. Its marker's yaw is its id, for signal(id). Can't be picked up, doesn't get in
-// the way, and stays where its marker puts it.
+// A button on the floor: pressed while you or any object (not held) rests on it. It can't be picked
+// up, doesn't get in the way, and stays where its marker puts it. Four kinds, by marker:
+//   button (15, red)       on while something is on it
+//   stay button (24, blue)  on for good once pressed
+//   toggle (25, purple)     each press flips it; green while on. Toggles with the same id share one switch
+//   timed (26, orange)      on for a while after each press; its yaw is seconds * 10 + id
+//                           (yaw 30: 3 seconds on signal 0; yaw 52: 5 seconds on signal 2)
+// Every other kind's yaw is its id. signal(id) reads them.
+const BUTTON_KINDS = { [V.BUTTON]: 'hold', [V.BUTTON_STAY]: 'stay', [V.BUTTON_TOGGLE]: 'toggle', [V.BUTTON_TIMED]: 'timed' }
 class Button extends GameObject {
-  constructor(x, y, z, yaw) {
-    super(x, y, z, V.BUTTON)
-    this.id = max(0, Math.round(yaw))
+  constructor(x, y, z, yaw, model = V.BUTTON) {
+    super(x, y, z, model)
+    this.kind = BUTTON_KINDS[model]
+    let v = max(0, Math.round(yaw))
+    this.id = this.kind == 'timed' ? v % 10 : v
+    this.frames = flr(v / 10) * 60                      // a timed button's time on
     this.hw = 0.5; this.h = 0.25; this.r = 0.3
-    this.pressed = false
+    this.pressed = false                                 // something is on it right now
+    this.latched = false                                 // a stay button, once pressed
+    this.timer = 0                                       // a timed button's frames left
   }
-  get on() { return this.pressed }                     // for signal()
+  get on() {                                           // for signal()
+    if (this.kind == 'stay') return this.latched
+    if (this.kind == 'toggle') return !!toggles[this.id]
+    if (this.kind == 'timed') return this.timer > 0
+    return this.pressed
+  }
   canPickUp() { return false }
 
   // is something resting on the plate? (at about its height, and covering it at least half its own width)
@@ -1017,11 +1201,29 @@ class Button extends GameObject {
   update() {                                           // fixed to the floor: no physics of its own
     let now = (player.grounded && this.restingOn(player)) ||
       entities.some(e => e instanceof GameObject && e != this && !e.held && e.grounded && this.restingOn(e))
-    if (now != this.pressed) sfx(S.CLICK)
+    if (now && !this.pressed) this.press()
+    if (!now && this.pressed && this.kind == 'hold') sfx(S.CLICK)
     this.pressed = now
+    if (this.timer > 0) {                              // ticking, faster in the last second
+      this.timer--
+      if (this.timer % (this.timer < 60 ? 10 : 30) == 0) sfx(S.TICK)
+    }
   }
 
-  draw() { vox(this.model, this.x, this.y, this.z, 0, 0, 0, 1, this.pressed ? 0.4 : 1, 1) }
+  press() {                                            // the moment something lands on it
+    if (this.kind == 'hold') sfx(S.CLICK)
+    if (this.kind == 'stay') { if (!this.latched) sfx(S.SWITCH); this.latched = true }
+    if (this.kind == 'toggle') { toggles[this.id] = !toggles[this.id]; sfx(S.SWITCH) }
+    if (this.kind == 'timed') { this.timer = this.frames; sfx(S.SWITCH) }
+  }
+
+  draw() {
+    let down = this.pressed || this.latched
+    if (this.kind == 'toggle' && this.on) { pal(2, 11); pal(14, 7) }          // green while on
+    if (this.kind == 'timed' && this.on && flr(this.timer / 8) % 2 == 0) pal(9, 10)   // blinking while on
+    vox(this.model, this.x, this.y, this.z, 0, 0, 0, 1, down ? 0.4 : 1, 1)
+    pal()
+  }
 }
 
 // A key: an ordinary thing to carry (you can't stand on it). Thrown (or set down) at a lock, it goes in.
@@ -1088,6 +1290,19 @@ class Lock extends GameObject {
   draw() {
     drawShadow(this.x, this.y, this.z, 1.3)
     vox(this.model, this.x, this.y, this.z, 0, 0, 0, this.scale)
+  }
+}
+
+// A map of the scene switched on and off (see onOffMap). Runs first each frame (updateEarly).
+class OnOffMap extends Entity {
+  constructor(m, when) { super(0, 0, 0); this.m = m; this.when = when; this.isOn = null; this.apply() }
+  updateEarly() { this.apply() }
+  apply() {
+    let on = !!this.when()
+    if (on == this.isOn) return
+    this.isOn = on                                       // (not "solid": that means "stand on me" for objects)
+    if (on) ghostMaps.delete(this.m); else ghostMaps.add(this.m)
+    solidMaps = levelMaps.filter(m => !ghostMaps.has(m))
   }
 }
 
@@ -1243,7 +1458,7 @@ function moveBody(b) {
   let grounded = false, touched = false, groundMap = -1
   for (let i = 0; i < steps; i++) {
     let cx = b.x + b.vx / steps, cy = b.y + b.r + b.vy / steps, cz = b.z + b.vz / steps
-    let [x, y, z, nx, ny, nz, standsOn] = mpush(levelMaps, cx, cy, cz, b.r)
+    let [x, y, z, nx, ny, nz, standsOn] = mpush(solidMaps, cx, cy, cz, b.r)
     // judge the floor by what mpush says we stand on: against a wall, the overall push is
     // mostly sideways even while we stand on the ground
     if (standsOn >= 0) { grounded = true; groundMap = standsOn }
@@ -1294,14 +1509,14 @@ function pushOutOfBox(cx, cy, cz, r, o) {
 
 // the tile at a world point, in any of the level's maps (0 for none)
 function tileAt(x, y, z) {
-  for (let m of levelMaps) { let [t] = mgetw(m, x, y, z); if (t) return t }
+  for (let m of solidMaps) { let [t] = mgetw(m, x, y, z); if (t) return t }
   return 0
 }
 
 // the height of the highest floor (map or solid object) under a point, or null over nothing
 function groundBelow(x, y, z) {
   let best = null
-  for (let m of levelMaps) {
+  for (let m of solidMaps) {
     let hit = mray(m, x, y, z, 0, -1, 0, 40)
     if (hit[0]) best = max(best ?? -99, y - hit[7])
   }
@@ -1330,6 +1545,9 @@ function loadScene(n) {
   talker = null
   bits = []
   namedMaps = s.named
+  solidMaps = levelMaps.slice()
+  ghostMaps = new Set()
+  toggles = {}
   camDefault = CAM_DEFAULT                             // a level's init() can change these
   camZones = []
   for (let [v, x, y, z, yaw] of s.things) {
@@ -1354,7 +1572,9 @@ function spawn(v, x, y, z, yaw) {
     case V.SIGN: return new Signpost(x, y, z, yaw)
     case V.ROCKET: return new Rocket(x, y, z, yaw)
     case V.LAUNCHER: return new Launcher(x, y, z, yaw)
-    case V.BUTTON: return new Button(x, y, z, yaw)
+    case V.BUTTON: case V.BUTTON_STAY: case V.BUTTON_TOGGLE: case V.BUTTON_TIMED: return new Button(x, y, z, yaw, v)
+    case V.TURTLE: return new Turtle(x, y, z, yaw)
+    case V.BOMB: return new Bomb(x, y, z, yaw)
     case V.KEY: return new Key(x, y, z)
     case V.LOCK: return new Lock(x, y, z, yaw)
     default: return new Decor(v, x, y, z, yaw)
@@ -1486,6 +1706,33 @@ function cameraDefault(setting) { camDefault = { ...CAM_DEFAULT, ...setting } }
 
 // ---- switches and moving maps (see the note under CAM_DEFAULT)
 function signal(id) { return entities.some(e => (e instanceof Button || e instanceof Lock) && e.id == id && e.on) }
+// On/off blocks: the named map placement is solid while when() is true, and see-through (and not
+// solid) while it isn't. E.g. onOffMap('red', () => signal(0)); onOffMap('blue', () => !signal(0))
+function onOffMap(name, when) { entities.push(new OnOffMap(namedMap(name), when)) }
+
+// A blast at (x, y, z): breaks cracked blocks within BLAST_RADIUS, knocks out enemies in it, and
+// hurts you if you're in it. Bombs and rockets both blow up with this.
+function explode(x, y, z) {
+  sfx(S.BOOM)
+  entities.push(new Puff(x, y, z))
+  dustRing(x, y - 0.3, z, 0.3, 24, 0.1)
+  let R = BLAST_RADIUS
+  for (let m of levelMaps) {
+    for (let wx = flr(x - R); wx <= flr(x + R); wx++)
+      for (let wy = flr(y - R); wy <= flr(y + R); wy++)
+        for (let wz = flr(z - R); wz <= flr(z + R); wz++) {
+          if (dist([wx + 0.5, wy + 0.5, wz + 0.5], [x, y, z]) > R) continue
+          let [lx, ly, lz] = wtom(m, wx + 0.5, wy + 0.5, wz + 0.5).map(flr)
+          if (mget(m, lx, ly, lz) != T.CRACKED) continue
+          mset(m, lx, ly, lz, 0)                         // broken: a shower of rubble
+          for (let i = 0; i < 4; i++) bits.push({ x: wx + rnd(1), y: wy + rnd(1), z: wz + rnd(1),
+            vx: rnd(0.1) - 0.05, vy: 0.04 + rnd(0.04), vz: rnd(0.1) - 0.05, c: [5, 6, 0][i % 3], s: 0.2, life: 30, g: 0.006 })
+        }
+  }
+  for (let e of entities) if (e.enemy && !e.dead && !e.held && dist(e.center(), { x, y, z }) < R) e.defeat()
+  if (player.hurtTimer == 0 && dist(player.center(), { x, y, z }) < R) player.hurt()
+}
+
 function moveMap(name, from, to, when) { entities.push(new MapMover(namedMap(name), from, to, when)) }
 function spinMap(name, rate, pause = 0) { entities.push(new MapSpinner(namedMap(name), rate, pause)) }
 // Change map m's pose (setPose does it), carrying along everything standing on it: each rider keeps
@@ -1659,7 +1906,12 @@ function _draw() {
   if (title) cam_orbit([20.5, 2, 20.5], time() * 0.015, -0.1, 30)   // circling the hub
   else placeCamera()
   outline(0)
-  map(levelMaps)
+  map(solidMaps)
+  if (ghostMaps.size) {                                // switched-off maps: see-through
+    fillp(0.6, -1)
+    for (let m of ghostMaps) map(m)
+    fillp()
+  }
   for (let e of entities) if (!(title && e == player)) e.draw()
   outline()
   drawBits()

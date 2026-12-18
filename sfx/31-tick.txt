@@ -1,0 +1,6 @@
+name tick
+speed 1 loop 0 0
+# pitch wave volume effect
+52 1 3 0
+0 0 0 0
+0 0 0 0
