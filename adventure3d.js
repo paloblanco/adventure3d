@@ -5256,17 +5256,22 @@ function () {
 // thing; add a marker to add one. Markers with no class of their own are drawn as scenery.
 
 // ---------------------------------------------------------------- 1. tuning
-const MOVE_SPEED = 0.09        // blocks per frame
-const JUMP = 0.2               // takeoff speed
-const GRAVITY = 0.01
-const MAX_FALL = 0.35
-const GLIDE_FALL = 0.035       // fastest fall while gliding with a chicken
+// PACE scales how fast you (and what you throw) move, sideways and up and down. Gravity goes with
+// its square, so jumps and throws keep their heights and distances: they just take longer.
+// 1 is the original, quicker feel. CAM_SCALE brings every camera setting closer (1 = as written).
+const PACE = 0.7
+const CAM_SCALE = 0.7
+const MOVE_SPEED = 0.09 * PACE // blocks per frame
+const JUMP = 0.2 * PACE        // takeoff speed
+const GRAVITY = 0.01 * PACE * PACE
+const MAX_FALL = 0.35 * PACE
+const GLIDE_FALL = 0.035 * PACE   // fastest fall while gliding with a chicken
 const SPIN_FRAMES = 20
-const SPIN_BOOST = 0.12        // upward speed from the first mid-air spin
-const HIGH_JUMP = 0.26         // takeoff speed of a jump started while spinning on the ground (clears 3 blocks)
+const SPIN_BOOST = 0.12 * PACE // upward speed from the first mid-air spin
+const HIGH_JUMP = 0.26 * PACE  // takeoff speed of a jump started while spinning on the ground (clears 3 blocks)
 const HIGH_JUMP_AIR = 0.5      // share of your normal sideways speed during a high jump
 const SPIN_RING = 1.0          // how far out the spin's ring of sparkles reaches
-const THROW_POP = 0.2          // upward speed from slamming a held object down
+const THROW_POP = 0.2 * PACE   // upward speed from slamming a held object down
 const PICK_RANGE = 1.5         // how close (center to center) a spin reaches
 const HURT_FRAMES = 60         // blinking, unhurtable time after a hit
 const FALL_OUT_Y = -3          // below this you (or an object) are lost
@@ -5276,8 +5281,8 @@ const HELI_RANGE = 6           // how far it patrols from home
 const HELI_FLOAT = 0.5         // how high above its marker's floor it flies
 const GECKO_SPEED = 0.03        // a gecko's patrol speed along its wall
 const GECKO_RANGE = 6          // how far it patrols from home
-const CLIMB_SPEED = 0.06       // climbing speed on a wall, holding a gecko
-const CLIMB_POP = 0.16         // upward speed when you climb over the top of a wall
+const CLIMB_SPEED = 0.06 * PACE   // climbing speed on a wall, holding a gecko
+const CLIMB_POP = 0.16 * PACE  // upward speed when you climb over the top of a wall
 const DIZZY_FRAMES = 90        // a thrown chicken is harmless this long after landing
 const FADE_FRAMES = 20         // scene changes: this long to black, and this long back
 const DONE_MIN_FRAMES = 15     // the "level complete" screen shows at least this long before X/O continues
@@ -5285,7 +5290,7 @@ const GRAB_FRAMES = 6          // a picked-up object takes this long to rise ont
 const TALK_NEAR = 1.5          // a sign starts talking when you come this close...
 const TALK_FAR = 3             // ...and stops when you go this far away
 const ROCKET_SPEED = 0.08      // a rocket's flying speed (blocks per frame)
-const ROCKET_THROW_SPEED = 0.16
+const ROCKET_THROW_SPEED = 0.16 * PACE
 const ROCKET_LIFE = 7 * 60     // frames a rocket flies before it blows up
 const LAUNCH_EVERY = 180       // frames between a launcher's rockets
 const LAUNCH_RANGE = 18        // launchers only fire with you this close
@@ -5575,7 +5580,7 @@ class Player extends Entity {
     let was = this.grounded
     this.grounded = moveBody(this).grounded
     if (this.grounded) { this.airSpinUsed = false; this.airJumps = 0; this.highJump = false }
-    if (this.grounded && !was && this.vyPre < -0.05) this.land(-this.vyPre)
+    if (this.grounded && !was && this.vyPre < -0.05 * PACE) this.land(-this.vyPre / PACE)   // (land and the squash work in the original pace)
     if (this.mods.climb) this.tryClimb()
   }
 
@@ -5641,7 +5646,7 @@ class Player extends Entity {
   checkFloor() {
     let t = tileAt(this.x, this.y - 0.1, this.z)
     if (this.grounded && HURTS.includes(t)) return this.hurt()
-    if (this.grounded && t == T.BOUNCE) { this.vy = 0.32; sfx(S.POWERUP) }
+    if (this.grounded && t == T.BOUNCE) { this.vy = 0.32 * PACE; sfx(S.POWERUP) }
     if (this.y < FALL_OUT_Y) this.hurt()
   }
 
@@ -5660,7 +5665,7 @@ class Player extends Entity {
 
   // squash and stretch: a damped spring, kicked at takeoff and landing (see land) (animation only)
   squashSpring() {
-    let target = this.grounded ? 0 : min(0.35, abs(this.vyPre) * 1.5)
+    let target = this.grounded ? 0 : min(0.35, abs(this.vyPre / PACE) * 1.5)
     this.sqV += (target - this.sqY) * 0.3                // stiffness
     this.sqV *= 0.65                                     // damping
     this.sqY += this.sqV
@@ -5782,8 +5787,8 @@ class GameObject extends Entity {
     this.yaw = 0
     this.solid = false      // can be stood on
     this.enemy = false      // hurts you; knocked out by thrown things
-    this.throwSpeed = 0.16  // sideways speed when tossed
-    this.throwLift = 0.14   // upward speed when tossed
+    this.throwSpeed = 0.16 * PACE   // sideways speed when tossed
+    this.throwLift = 0.14 * PACE    // upward speed when tossed
     this.carrier = null     // who is holding it
     this.thrown = false     // in flight from a throw: it knocks out enemies it hits
     this.grounded = false
@@ -5828,7 +5833,7 @@ class GameObject extends Entity {
       this.landDust(0.25)                                // as if it had dropped from up high
     } else {
       this.y = p.y - this.h
-      this.vy = -0.2
+      this.vy = -0.2 * PACE
     }
     this.thrown = true
   }
@@ -5852,7 +5857,7 @@ class GameObject extends Entity {
     this.vy = max(this.vy - GRAVITY, -MAX_FALL)
     let was = this.grounded, fall = this.vy
     this.grounded = moveBody(this).grounded
-    if (this.grounded && !was && fall < -0.06) this.landDust(-fall)
+    if (this.grounded && !was && fall < -0.06 * PACE) this.landDust(-fall / PACE)
     if (this.grounded) {
       if (this.thrown) this.land()
       this.vx *= 0.7; this.vz *= 0.7                     // friction
@@ -5931,8 +5936,8 @@ class Rock extends GameObject {
     this.scale = 1.2
     this.hw = 0.45; this.h = 0.75; this.r = 0.375
     this.solid = true
-    this.throwSpeed = 0.1
-    this.throwLift = 0.06
+    this.throwSpeed = 0.1 * PACE
+    this.throwLift = 0.06 * PACE
   }
   get holdMods() { return { ...NO_MODS, speed: 0.6, jump: 0.7 } }
   land() { super.land(); sfx(S.STEP) }
@@ -5946,7 +5951,7 @@ class Chicken extends GameObject {
     this.yaw = yaw                                       // it walks the way its marker faces
     this.hw = 0.35; this.h = 0.9; this.r = 0.35
     this.enemy = true
-    this.throwLift = 0.12
+    this.throwLift = 0.12 * PACE
     this.dizzy = 0
     this.walk = 0                                        // walk-cycle counter, for the animation
   }
@@ -5999,7 +6004,7 @@ class Heli extends GameObject {
     this.yaw = yaw
     this.hw = 0.35; this.h = 0.65; this.r = 0.33
     this.enemy = true
-    this.throwLift = 0.12
+    this.throwLift = 0.12 * PACE
     this.dizzy = 0
     this.setHome()
   }
@@ -6066,7 +6071,7 @@ class Gecko extends GameObject {
     this.yaw = yaw
     this.hw = 0.3; this.h = 0.9; this.r = 0.3
     this.enemy = true
-    this.throwLift = 0.12
+    this.throwLift = 0.12 * PACE
     this.dizzy = 0
     this.state = 'wall'                                  // 'wall', 'loose' (falling or dizzy) or 'floor'
     this.home = [x, z]
@@ -6177,7 +6182,7 @@ class Rocket extends GameObject {
     this.y = c.y + 0.35
     this.age = 0
   }
-  throwDown(p) { super.throwDown(p); this.vy = -0.2 }   // straight into the floor: boom, and up you go
+  throwDown(p) { super.throwDown(p); this.vy = -0.2 * PACE }   // straight into the floor: boom, and up you go
   respawn() { this.defeat() }
 
   update() {
@@ -6783,8 +6788,9 @@ function snapCamera() {
 
 function placeCamera() {
   let [fx, , fz] = dir3(cam.yaw)
-  cam_set_pos([cam.x - fx * cam.dist, cam.y + cam.height, cam.z - fz * cam.dist])
-  cam_set_lookat([cam.x + fx * cam.ahead, cam.y, cam.z + fz * cam.ahead])
+  let dist = cam.dist * CAM_SCALE, height = cam.height * CAM_SCALE, ahead = cam.ahead * CAM_SCALE
+  cam_set_pos([cam.x - fx * dist, cam.y + height, cam.z - fz * dist])
+  cam_set_lookat([cam.x + fx * ahead, cam.y, cam.z + fz * ahead])
 }
 
 // The stick as a direction on the ground, turned to match the camera: up walks away from the
