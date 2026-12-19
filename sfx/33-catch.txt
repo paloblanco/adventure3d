@@ -1,7 +1,8 @@
 name catch
-speed 3 loop 0 0
-# pitch wave volume effect
-14 6 5 3
-36 0 4 0
-43 0 4 0
-48 0 3 5
+speed 4 loop 0 0
+# pitch wave volume effect (pitch 33 = A 440 Hz)
+43 0 6 0
+48 0 6 0
+52 0 6 0
+55 0 5 0
+55 0 4 5

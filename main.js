@@ -59,7 +59,6 @@ const FADE_FRAMES = 20         // scene changes: this long to black, and this lo
 const DONE_MIN_FRAMES = 15     // the "level complete" screen shows at least this long before X/O continues
 const GRAB_FRAMES = 30         // picking something up: it hops off the floor, arcs over you and lands on your head
 const GRAB_ARC = 1.1           // how far over your head (in blocks) it goes at the top of its arc
-const GRAB_MOVE = 0.5          // your walking speed while it's in the air (you can't throw it yet)
 const TALK_NEAR = 1.5          // a sign starts talking when you come this close...
 const TALK_FAR = 3             // ...and stops when you go this far away
 const ROCKET_SPEED = 0.08      // a rocket's flying speed (blocks per frame)
@@ -280,7 +279,7 @@ class Player extends Entity {
 
   walkInput() {
     let d = stickDir()                                   // relative to the camera
-    let speed = MOVE_SPEED * this.mods.speed * (this.highJump ? HIGH_JUMP_AIR : 1) * (this.grabbing ? GRAB_MOVE : 1)
+    let speed = MOVE_SPEED * this.mods.speed * (this.highJump ? HIGH_JUMP_AIR : 1)
     this.vx = d ? d[0] * speed : 0
     this.vz = d ? d[1] * speed : 0
 
@@ -356,6 +355,13 @@ class Player extends Entity {
       sfx(S.GRAB)
       dustRing(best.x, best.y, best.z, best.hw, 12, 0.05)   // a puff where it was...
       sparkleBurst(best.x, best.y + best.h / 2, best.z, 8, 0.05)   // ...and a few sparkles as it hops up
+      // everything else stands still while it flies onto your head: only it, your turn, your squash and
+      // the sparkles move (the last frame lands it: see caught)
+      freeze(GRAB_FRAMES, () => {
+        if (this.held) this.held.updateLate()
+        this.squashSpring()
+        updateBits()
+      })
     }
   }
 
