@@ -57,7 +57,9 @@ const BLAST_RADIUS = 1.8       // what a blast (bomb or rocket) reaches: cracked
 const DIZZY_FRAMES = 90        // a thrown chicken is harmless this long after landing
 const FADE_FRAMES = 20         // scene changes: this long to black, and this long back
 const DONE_MIN_FRAMES = 15     // the "level complete" screen shows at least this long before X/O continues
-const GRAB_FRAMES = 6          // a picked-up object takes this long to rise onto your head
+const GRAB_FRAMES = 30         // picking something up: it hops off the floor, arcs over you and lands on your head
+const GRAB_ARC = 1.1           // how far over your head (in blocks) it goes at the top of its arc
+const GRAB_MOVE = 0.5          // your walking speed while it's in the air (you can't throw it yet)
 const TALK_NEAR = 1.5          // a sign starts talking when you come this close...
 const TALK_FAR = 3             // ...and stops when you go this far away
 const ROCKET_SPEED = 0.08      // a rocket's flying speed (blocks per frame)
@@ -81,7 +83,7 @@ const V = {                    // vox models (also the scene markers' numbers)
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
   SPIN: 13, GRAB: 14, THROW: 15, CLUCK: 16, POOF: 17, STAR: 18, FLAP: 19, DOOR: 20, BLIP: 21,
-  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27, PROPELLER: 28, CLING: 29, SWITCH: 30, TICK: 31, FUSE: 32,
+  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27, PROPELLER: 28, CLING: 29, SWITCH: 30, TICK: 31, FUSE: 32, CATCH: 33,
 }
 const T = { WATER: 7, LAVA: 10, BOUNCE: 15, CRACKED: 19 }   // tiles with an effect (cracked: blasts break it)
 const HURTS = [T.WATER, T.LAVA]                  // tiles that send you (or an object) back
@@ -232,6 +234,7 @@ class Player extends Entity {
     this.grounded = false
     this.held = null               // the GameObject over your head
     this.spin = 0                  // spin frames left
+    this.grabTurn = 0              // picking up: how far into the spin you were when you grabbed it (turns)
     this.airSpinUsed = false
     this.airJumps = 0              // extra jumps used since leaving the ground
     this.highJump = false          // in a high jump (spin, then jump): slower sideways, no spin lift
@@ -245,6 +248,17 @@ class Player extends Entity {
   }
 
   get spinning() { return this.spin > 0 }
+  // picking something up: the GRAB_FRAMES while it's on its way onto your head (see GameObject.updateLate)
+  get grabbing() { return this.held != null && this.held.grabT < GRAB_FRAMES }
+  // how far you've turned since the spin started: a spin turns 0.1 a frame; picking up carries the spin on,
+  // slowing down, to end facing where you face (a whole number of turns), as the object lands
+  get turn() {
+    if (this.spinning) return 0.1 * (SPIN_FRAMES - this.spin)
+    if (!this.grabbing) return 0
+    let u = this.held.grabT / GRAB_FRAMES, t0 = this.grabTurn
+    let left = 2 - (t0 % 1)                              // to the next whole turn but one: about 1.5 turns
+    return t0 + left * (1 - (1 - u) * (1 - u))           // starts at the spin's speed, eases to a stop
+  }
   // what the held object does to you (see GameObject.holdMods)
   get mods() { return this.held ? this.held.holdMods : NO_MODS }
   center() { return { x: this.x, y: this.y + this.r, z: this.z } }
@@ -266,7 +280,7 @@ class Player extends Entity {
 
   walkInput() {
     let d = stickDir()                                   // relative to the camera
-    let speed = MOVE_SPEED * this.mods.speed * (this.highJump ? HIGH_JUMP_AIR : 1)
+    let speed = MOVE_SPEED * this.mods.speed * (this.highJump ? HIGH_JUMP_AIR : 1) * (this.grabbing ? GRAB_MOVE : 1)
     this.vx = d ? d[0] * speed : 0
     this.vz = d ? d[1] * speed : 0
 
@@ -304,7 +318,7 @@ class Player extends Entity {
 
   spinInput() {
     if (btnp(5)) {
-      if (this.held) this.throwHeld()
+      if (this.held) { if (!this.grabbing) this.throwHeld() }   // (it has to land on your head first)
       else if (!this.spinning) this.startSpin()
     }
     if (this.spinning) {
@@ -335,10 +349,21 @@ class Player extends Entity {
       if (d < bestD) { best = e; bestD = d }
     }
     if (best) {
+      this.grabTurn = this.turn                          // the spin carries on into the pick-up (see turn)
+      this.spin = 0
       this.held = best
       best.pickUp(this)
       sfx(S.GRAB)
+      dustRing(best.x, best.y, best.z, best.hw, 12, 0.05)   // a puff where it was...
+      sparkleBurst(best.x, best.y + best.h / 2, best.z, 8, 0.05)   // ...and a few sparkles as it hops up
     }
+  }
+
+  // the held object has just landed on your head: a squash, a catch sound and a burst of sparkles
+  caught(obj) {
+    this.sqV -= 0.25
+    sfx(S.CATCH)
+    sparkleBurst(obj.x, obj.y + obj.h / 2, obj.z, 12, 0.07)
   }
 
   throwHeld() {
@@ -374,7 +399,7 @@ class Player extends Entity {
     this.grounded = moveBody(this).grounded
     if (this.grounded) { this.airSpinUsed = false; this.airJumps = 0; this.highJump = false }
     if (this.grounded && !was && this.vyPre < -0.05 * PACE) this.land(-this.vyPre / PACE)   // (land and the squash work in the original pace)
-    if (this.mods.climb) this.tryClimb()
+    if (this.mods.climb && !this.grabbing) this.tryClimb()
   }
 
   // ---- climbing (holding a gecko)
@@ -468,11 +493,17 @@ class Player extends Entity {
     drawShadow(this.x, this.y, this.z, 0.8)
     if (this.hurtTimer > 0 && flr(this.hurtTimer / 4) % 2 == 0) return   // blink
     let cy = this.y + this.r                             // the model's pivot is its middle
+    if (this.grabbing) {                                 // still turning while it flies onto your head
+      let sq = max(0.5, 1 + this.sqY)
+      let sqw = 1 / sqrt(sq)
+      vox(V.HERO_STEP_A, this.x, cy, this.z, 0, this.facing + this.turn, 0, sqw, sq, sqw)
+      return
+    }
     if (this.spinning) {
       let t = SPIN_FRAMES - this.spin
       let sq = 1 - 2 * this.spin * t / (SPIN_FRAMES * SPIN_FRAMES)
       let sqw = 1 / sqrt(sq)
-      vox(V.HERO_STEP_A, this.x, cy, this.z, 0, this.facing + 0.1 * t, 0, sqw, sq, sqw)
+      vox(V.HERO_STEP_A, this.x, cy, this.z, 0, this.facing + this.turn, 0, sqw, sq, sqw)
       // five sparkles circle you the way you turn, a bit slower than you do
       let f = t / SPIN_FRAMES, r = sparkleRadius(f)
       for (let i = 0; i < 5; i++) {
@@ -599,7 +630,9 @@ class GameObject extends Entity {
     this.carrier = carrier
     this.thrown = false
     this.vx = this.vy = this.vz = 0
-    this.grabFrom = [this.x, this.y, this.z]             // it rises from here onto the head
+    // it flies from here (kept relative to the carrier, turning with them) onto their head (see updateLate)
+    this.grabFrom = [this.x - carrier.x, this.y - carrier.y, this.z - carrier.z]
+    this.grabYaw = angdiff(carrier.facing + carrier.turn, this.yaw)   // its own turn, eased away on the way
     this.grabT = 0
   }
   release() { this.carrier = null }
@@ -703,13 +736,20 @@ class GameObject extends Entity {
   updateLate() {
     if (!this.held) return
     let c = this.carrier                                 // ride on the carrier's head...
-    let at = [c.x, c.y + c.height, c.z]
-    if (this.grabT < GRAB_FRAMES) {                      // ...after rising there over GRAB_FRAMES
-      let u = ++this.grabT / GRAB_FRAMES
-      at = lerp(this.grabFrom, at, u * u * (3 - 2 * u))  // eased in and out
-    }
-    ;[this.x, this.y, this.z] = at
+    this.x = c.x; this.y = c.y + c.height; this.z = c.z
     this.yaw = c.facing
+    if (this.grabT < GRAB_FRAMES) {                      // ...after flying there over GRAB_FRAMES
+      let u = ++this.grabT / GRAB_FRAMES, ease = u * u * (3 - 2 * u)
+      let [fx, fy, fz] = this.grabFrom
+      // sideways: it circles in toward you, turning with your spin
+      let a = yaw_to(fx, fz) + c.turn - c.grabTurn, d = dist([fx, fz], [0, 0]) * (1 - ease)
+      let [dx, , dz] = dir3(a)
+      this.x += dx * d; this.z += dz * d
+      // up and down: a hop off the floor, over your head and down onto it (a parabola GRAB_ARC over the head)
+      this.y = c.y + fy + (c.height - fy) * u + 4 * GRAB_ARC * u * (1 - u)
+      this.yaw = c.facing + c.turn + this.grabYaw * (1 - ease)
+      if (this.grabT == GRAB_FRAMES) c.caught?.(this)
+    }
   }
 
   draw() {
@@ -1831,6 +1871,15 @@ function kickDust(x, y, z, facing) {
     bits.push({ x: x - bx * 0.2 + rnd(0.3) - 0.15, y: y + 0.05, z: z - bz * 0.2 + rnd(0.3) - 0.15,
       vx: -bx * (0.02 + rnd(0.02)) + rnd(0.02) - 0.01, vy: 0.04 + rnd(0.04), vz: -bz * (0.02 + rnd(0.02)) + rnd(0.02) - 0.01,
       c: 7, s: 0.13 + rnd(0.08), life: 20 + flr(rnd(10)), g: 0.006 })
+  }
+}
+
+// n white and yellow sparkles bursting out every way from (x, y, z) at about `speed`
+function sparkleBurst(x, y, z, n, speed) {
+  for (let i = 0; i < n; i++) {
+    let [dx, dy, dz] = dir3(rnd(1), rnd(0.5) - 0.1), sp = speed * (0.6 + rnd(0.8))
+    bits.push({ x, y, z, vx: dx * sp, vy: dy * sp + 0.02, vz: dz * sp,
+      c: i % 3 == 0 ? 10 : 7, s: 0.1 + rnd(0.06), life: 18 + flr(rnd(12)), g: 0.003, drag: 0.92 })
   }
 }
 
