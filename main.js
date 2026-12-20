@@ -58,6 +58,9 @@ const DIZZY_FRAMES = 90        // a thrown chicken is harmless this long after l
 const FADE_FRAMES = 20         // scene changes: this long to black, and this long back
 const DONE_MIN_FRAMES = 15     // the "level complete" screen shows at least this long before X/O continues
 const GRAB_FRAMES = 30         // picking something up: it hops off the floor, arcs over you and lands on your head
+const SLAM_FRAMES = 15         // after a throw down: you tip forward SLAM_TILT and come back upright over this long...
+const SLAM_POSE_FRAMES = 10    // ...in the throw-down pose for this long
+const SLAM_TILT = 0.125        // (turns: 45 degrees)
 const GRAB_ARC = 1.1           // how far over your head (in blocks) it goes at the top of its arc
 const TALK_NEAR = 1.5          // a sign starts talking when you come this close...
 const TALK_FAR = 3             // ...and stops when you go this far away
@@ -78,6 +81,7 @@ const V = {                    // vox models (also the scene markers' numbers)
   ROCKET: 13, LAUNCHER: 14, BUTTON: 15, KEY: 16, LOCK: 17, HELI: 18, PROPELLER: 19,
   GECKO: 20, GECKO_B: 21, GECKO_FLOOR: 22, GECKO_FLOOR_B: 23,   // on a wall (crawl frames a, b), and lying flat
   BUTTON_STAY: 24, BUTTON_TOGGLE: 25, BUTTON_TIMED: 26, TURTLE: 27, TURTLE_B: 28, SHELL: 29, BOMB: 30, BOMB_B: 31,
+  HERO_CARRY: 32, HERO_CARRY_A: 33, HERO_CARRY_B: 34, HERO_THROW_DOWN: 35,   // arms up (standing, steps a, b); the throw-down pose
 }
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
@@ -233,6 +237,7 @@ class Player extends Entity {
     this.grounded = false
     this.held = null               // the GameObject over your head
     this.spin = 0                  // spin frames left
+    this.slam = 0                  // frames left of the throw-down animation (see draw)
     this.grabTurn = 0              // picking up: how far into the spin you were when you grabbed it (turns)
     this.airSpinUsed = false
     this.airJumps = 0              // extra jumps used since leaving the ground
@@ -264,6 +269,7 @@ class Player extends Entity {
 
   update() {
     if (this.hurtTimer > 0) this.hurtTimer--
+    if (this.slam > 0) this.slam--
     if (this.climb) {
       this.climbing()
       this.spinInput()                                   // throwing the gecko lets go of the wall
@@ -383,7 +389,8 @@ class Player extends Entity {
     } else {                                             // slam it down and pop up off it
       obj.throwDown(this)
       this.vy = THROW_POP
-      this.sqV += 0.12
+      this.sqV -= 0.2                                    // a squash as you shove it down...
+      this.slam = SLAM_FRAMES                            // ...tipping forward in the throw-down pose (see draw)
     }
     sfx(S.THROW)
   }
@@ -518,14 +525,21 @@ class Player extends Entity {
       }
       return
     }
-    // walk cycle 1, 0, 2, 0 with a little hop, sway and squash (see gait)
+    // walk cycle 1, 0, 2, 0 with a little hop, sway and squash (see gait); arms up while carrying
     let freq = 6
-    let frame = !this.grounded ? V.HERO_STEP_A
-      : this.walk == 0 ? V.HERO : [V.HERO_STEP_A, V.HERO, V.HERO_STEP_B, V.HERO][flr(this.walk / freq) % 4]
+    let [stand, stepA, stepB] = this.held ? [V.HERO_CARRY, V.HERO_CARRY_A, V.HERO_CARRY_B] : [V.HERO, V.HERO_STEP_A, V.HERO_STEP_B]
+    let frame = !this.grounded ? stepA
+      : this.walk == 0 ? stand : [stepA, stand, stepB, stand][flr(this.walk / freq) % 4]
+    let tilt = 0
+    if (this.slam > 0) {                                 // just threw down: tipped forward, easing back upright
+      let u = this.slam / SLAM_FRAMES
+      tilt = SLAM_TILT * u * u * (3 - 2 * u)
+      if (SLAM_FRAMES - this.slam < SLAM_POSE_FRAMES) frame = V.HERO_THROW_DOWN
+    }
     let g = this.grounded ? gait(this.walk, freq) : STILL
     let sq = max(0.5, g.sq + this.sqY)
     let sqw = 1 / sqrt(sq)                               // keep the volume
-    vox(frame, this.x, cy + g.hop, this.z, 0, this.facing + g.sway, -this.lean, sqw, sq, sqw)
+    vox(frame, this.x, cy + g.hop, this.z, -tilt, this.facing + g.sway, -this.lean, sqw, sq, sqw)
   }
 }
 
