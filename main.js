@@ -1816,7 +1816,9 @@ function explode(x, y, z) {
   let R = BLAST_RADIUS
   let blast = new Blast(x, y, z, R)
   entities.push(blast)
-  freeze(BLAST_FREEZE, () => blast.t++)                 // a beat of stillness: only the flash moves on
+  // a beat of stillness: only the flashes move on. Every blast still in its freeze is moved on, not just this one:
+  // a blast can set off another (a bomb thrown at a bomb), and the second freeze replaces the first
+  freeze(BLAST_FREEZE, () => { for (let e of entities) if (e instanceof Blast && e.t < BLAST_FREEZE) e.t++ })
   dustRing(x, y - 0.3, z, 0.3, 24, 0.1)
   for (let m of levelMaps) {
     for (let wx = flr(x - R); wx <= flr(x + R); wx++)
