@@ -75,6 +75,7 @@ const ROCKET_THROW_SPEED = 0.16 * PACE
 const ROCKET_LIFE = 7 * 60     // frames a rocket flies before it blows up
 const LAUNCH_EVERY = 180       // frames between a launcher's rockets
 const LAUNCH_RANGE = 18        // launchers only fire with you this close
+const PAD_H = 1.25 / 8          // the package spawn pad's height (one voxel of its model, drawn at 1.25)
 const MAILBOX_SCALE = 1.5      // the mailbox's size (its model is 8 voxels: 1.5 blocks tall)
 const MAILBOX_REACH = 1.2      // the package this close to the mailbox (across the ground, and no higher than just over it) goes in; you this close finish the level
 const MAILBOX_FLAG_FRAMES = 30 // the flag takes this long to swing up
@@ -525,7 +526,12 @@ class Player extends Entity {
     this.sqY += this.sqV
   }
 
-  draw() {
+  draw() {                                             // the dog, outlined in dark blue so he stands out
+    outline(1)
+    this.drawBody()
+    outline(0)
+  }
+  drawBody() {
     drawShadow(this.x, this.y, this.z, 0.8)
     if (this.hurtTimer > 0 && flr(this.hurtTimer / 4) % 2 == 0) return   // blink
     let cy = this.y + this.r                             // the model's pivot is its middle
@@ -878,7 +884,13 @@ class Package extends GameObject {
 // The package's spawn pad: a marker on the floor (it can't be picked up) that puts the package there
 // at the start, and again whenever it's lost.
 class PackageSpawn extends Entity {
-  draw() { vox(V.PACKAGE_SPAWN, this.x, this.y + 0.01, this.z, 0, 0, 0, 1.25) }
+  constructor(x, y, z) {
+    super(x, y, z)
+    this.solid = true                                    // the package (and you) stand on it
+    this.hw = 0.625; this.h = PAD_H
+  }
+  get top() { return this.y + this.h }
+  draw() { vox(V.PACKAGE_SPAWN, this.x, this.y, this.z, 0, 0, 0, 1.25) }
 }
 
 // A spring: carried, thrown and stood on like the box, but land on it from a jump (or a fall) and it
@@ -1783,7 +1795,7 @@ function spawn(v, x, y, z, yaw) {
   switch (v) {
     case V.STAR: return new Star(x, y, z)
     case V.MAILBOX: return new Mailbox(x, y, z, yaw)
-    case V.PACKAGE_SPAWN: entities.push(new Package(x, y, z)); return new PackageSpawn(x, y, z)   // (the package, then its pad)
+    case V.PACKAGE_SPAWN: entities.push(new Package(x, y + PAD_H, z)); return new PackageSpawn(x, y, z)   // (the package on its pad)
     case V.DOOR: return new Door(x, y, z, yaw, entities.filter(e => e instanceof Door).length)   // in marker order
     case V.BOX: return new Box(x, y, z)
     case V.ROCK: return new Rock(x, y, z)
