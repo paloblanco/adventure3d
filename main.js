@@ -53,7 +53,10 @@ const SHELL_FRAMES = 6 * 60    // how long a thrown shell slides before the turt
 const BOMB_SPEED = 0.025       // a bomb's walking speed
 const FUSE_FRAMES = 4 * 60     // a bomb blows up this long after you pick it up
 const BOMB_RETURN = 2 * 60     // a blown-up bomb walks back in at its marker after this long
-const BLAST_RADIUS = 1.8       // what a blast (bomb or rocket) reaches: cracked blocks, enemies, you
+const BLAST_RADIUS = 1.8        // what a blast (bomb or rocket) reaches: cracked blocks, enemies, you
+const BLAST_FREEZE = 3         // an explosion freezes everything else this many frames...
+const BLAST_BLACK = 1          // ...showing a black ball the size of the blast for this many frames, then a white one,
+const BLAST_FLASH = 7          // ...which shrinks away by this frame (then the smoke)
 const DIZZY_FRAMES = 90        // a thrown chicken is harmless this long after landing
 const FADE_FRAMES = 20         // scene changes: this long to black, and this long back
 const DONE_MIN_FRAMES = 15     // the "level complete" screen shows at least this long before X/O continues
@@ -384,14 +387,13 @@ class Player extends Entity {
     this.spin = 0
     this.climb = null
     let d = stickDir()
-    if (d) {                                             // toss it the way you're pushing
-      obj.throwToward(d[0], d[1])
-    } else {                                             // slam it down and pop up off it
+    if (d) obj.throwToward(d[0], d[1])                   // toss it the way you're pushing
+    else {                                               // slam it down and pop up off it
       obj.throwDown(this)
       this.vy = THROW_POP
-      this.sqV -= 0.2                                    // a squash as you shove it down...
-      this.slam = SLAM_FRAMES                            // ...tipping forward in the throw-down pose (see draw)
     }
+    this.sqV -= 0.2                                      // either way: a squash as you throw it...
+    this.slam = SLAM_FRAMES                              // ...tipping forward in the throw-down pose (see draw)
     sfx(S.THROW)
   }
 
@@ -1507,6 +1509,39 @@ class Puff extends Entity {
   }
 }
 
+// An explosion's flash and smoke: a black ball the size of the blast for BLAST_BLACK frames, then a white
+// one (these play during the freeze in explode), shrinking away; then puffs of smoke billow up and fade.
+class Blast extends Entity {
+  constructor(x, y, z, r) {
+    super(x, y, z)
+    this.r = r; this.t = 0
+    this.smoke = []
+    for (let i = 0; i < 7; i++) {
+      let [dx, dy, dz] = dir3(rnd(1), rnd(0.25))
+      let d = r * (0.2 + rnd(0.5))
+      this.smoke.push({ x: x + dx * d, y: y + dy * d, z: z + dz * d, s: 0.5 + rnd(0.4), c: i % 2 ? 5 : 6,
+        wait: BLAST_FLASH + flr(rnd(6)), vy: 0.012 + rnd(0.01) })
+    }
+  }
+  update() {                                           // (the freeze in explode counts its first frames)
+    if (this.t >= BLAST_FREEZE && ++this.t > BLAST_FLASH + 50) this.dead = true
+  }
+  draw() {
+    let t = this.t
+    if (t < BLAST_BLACK) sphere(this.x, this.y, this.z, this.r, 0, 16)
+    else if (t < BLAST_FLASH) {
+      let u = max(0, (t - BLAST_FREEZE) / (BLAST_FLASH - BLAST_FREEZE))   // full size during the freeze, then shrinking
+      sphere(this.x, this.y, this.z, this.r * (1 - u * u), 7, 16)
+    }
+    for (let p of this.smoke) {
+      let a = t - p.wait                                 // each puff swells, drifts up and shrinks away
+      if (a < 0 || a > 40) continue
+      let u = a / 40
+      sphere(p.x, p.y + p.vy * a, p.z, p.s * sin(0.5 * min(1, u * 1.6)) * (1 - u * 0.5), p.c, 8)
+    }
+  }
+}
+
 // ---------------------------------------------------------------- 8. helpers and game flow
 // Move a body (x, y, z at its feet; r; vx, vy, vz) through the level maps and solid objects, in
 // steps short enough that a fast body can't sink into a block. Velocity going into whatever it
@@ -1774,9 +1809,11 @@ function onOffMap(name, when) { entities.push(new OnOffMap(namedMap(name), when)
 // hurts you if you're in it. Bombs and rockets both blow up with this.
 function explode(x, y, z) {
   sfx(S.BOOM)
-  entities.push(new Puff(x, y, z))
-  dustRing(x, y - 0.3, z, 0.3, 24, 0.1)
   let R = BLAST_RADIUS
+  let blast = new Blast(x, y, z, R)
+  entities.push(blast)
+  freeze(BLAST_FREEZE, () => blast.t++)                 // a beat of stillness: only the flash moves on
+  dustRing(x, y - 0.3, z, 0.3, 24, 0.1)
   for (let m of levelMaps) {
     for (let wx = flr(x - R); wx <= flr(x + R); wx++)
       for (let wy = flr(y - R); wy <= flr(y + R); wy++)
