@@ -1,12 +1,14 @@
-# adventure3d
+# Delivery Dog
 
-A small 3D platformer about picking things up, made in [BLOCKO3D](https://github.com/paloblanco/blocko3d) by Palo Blanco Games.
+A small 3D platformer about picking things up (and delivering one of them), made in [BLOCKO3D](https://github.com/paloblanco/blocko3d) by Palo Blanco Games.
 
 ![screenshot](screenshot.png)
 
-Walk around a hub and step through doors into levels. Each level ends at a big coin: grab it to see your time and go back to the hub. Each level also hides stars, and each door needs 3 more stars than the last one to open. There are 20 doors; levels 4-20 are placeholders for now.
+You're a black dog with a white snout, delivering packages. Walk around a hub and step through doors into levels. Every level has one **package**, waiting on its spawn pad, and a **mailbox**. Get the package into the mailbox (carry it up to it, or throw it in): the flag goes up and the mailbox sparkles. Then get to the mailbox yourself to finish the level. Lose the package (off the edge, into lava or water, or in a blast) and it comes back to its pad.
 
-**Play it:** https://paloblanco.github.io/adventure3d/ (once GitHub Pages is on for this repo)
+Beating a level opens the next one. Levels also hide stars: **bonus levels** (gold doors, 15 and 20 for now) are optional and open once you have enough stars. There are 20 doors; levels 15-20 are placeholders for now, and the earlier levels put the package close to the mailbox until they're redesigned around it.
+
+**Play it:** https://paloblanco.github.io/adventure3d/
 
 ## Controls
 
@@ -16,6 +18,7 @@ Walk around a hub and step through doors into levels. Each level ends at a big c
 
 ## Things
 
+- **Package**: carried, thrown and stood on like a box. Deliver it to the mailbox.
 - **Box**: stand on it, carry it, toss it in an arc.
 - **Rock**: heavy. Slows you down and shortens your jump while you hold it; thrown low and short.
 - **Chicken**: walks back and forth and pecks you if you touch it. Spin into it to grab it: while held, it gives you a double jump, and holding jump makes you glide.
@@ -35,5 +38,5 @@ Walk around a hub and step through doors into levels. Each level ends at a big c
 
 - In the IDE: open `adventure3d.b3d.json`. After saving there, `b3d unpack adventure3d.b3d.json .` brings the changes back into this folder.
 - From a terminal: `b3d serve .` plays it in your browser and reloads on every save.
-- Levels are scenes (Scene tab). Move or add vox markers to place things: 0 hero start, 3 chicken, 5 star, 6 finish coin, 7 door (hub), 9 box, 10 rock, 12 signpost, 13 rocket, 14 launcher, 15 button, 24 stay button, 25 toggle button, 26 timed button (a button's yaw is its id; for a timed one it's seconds × 10 + id, so 30 = 3 seconds on id 0), 16 key, 17 lock (its yaw is its id), 18 helicopter, 20 gecko (on a wall face; yaw = the way it faces), 27 turtle, 30 bomb, 36 spring (its yaw picks its line in `SIGN_LINES` in `main.js`). Any other model is drawn as scenery.
-- Updating the web version: `sh tools/publish.sh` rebuilds the cart and the playable files at the repo root (`index.html`, `adventure3d.js` and the app files), which GitHub Pages serves. Commit and push them.
+- Levels are scenes (Scene tab). Move or add vox markers to place things: 0 hero start, 3 chicken, 5 star, 6 mailbox, 38 package spawn (one per level), 7 door (hub), 9 box, 10 rock, 12 signpost, 13 rocket, 14 launcher, 15 button, 24 stay button, 25 toggle button, 26 timed button (a button's yaw is its id; for a timed one it's seconds × 10 + id, so 30 = 3 seconds on id 0), 16 key, 17 lock (its yaw is its id), 18 helicopter, 20 gecko (on a wall face; yaw = the way it faces), 27 turtle, 30 bomb, 36 spring. A signpost's yaw picks its line in `SIGN_LINES` in `main.js`. In `LEVELS`, `bonus: n` makes a level a bonus level that needs n stars. Any other model is drawn as scenery.
+- Updating the web version: `sh tools/publish.sh` rebuilds the cart and the playable files at the repo root (`index.html`, `delivery-dog.js` and the app files), which GitHub Pages serves. Commit and push them.

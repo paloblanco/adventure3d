@@ -1,4 +1,4 @@
-// ADVENTURE3D: a small 3D platformer about picking things up.
+// DELIVERY DOG: a small 3D platformer about picking things up, and delivering one of them.
 //
 // Controls: arrows / d-pad move, Z or space (O, button 4) jumps, X (button 5) spins.
 //   Spin next to an object to lift it over your head. Press X again to throw it:
@@ -6,8 +6,8 @@
 //   A spin in mid-air gives a small lift once per jump.
 //
 // How the code is laid out:
-//   1. tuning numbers          5. collectibles: Star, FinishCoin
-//   2. asset numbers           6. objects: GameObject, Box, Rock, Chicken, Heli, Gecko, Turtle, Bomb, Rocket, Launcher,
+//   1. tuning numbers          5. collectibles: Star, Mailbox
+//   2. asset numbers           6. objects: GameObject, Box, Package, PackageSpawn, Spring, Rock, Chicken, Heli, Gecko, Turtle, Bomb, Rocket, Launcher,
 //                                 Button, Key, Lock
 //   3. levels, cameras, signs  7. scenery: Door, Signpost, Decor, Puff
 //   4. Entity and Player       8. physics, dust, camera, game flow, save data, _init/_update/_draw
@@ -75,20 +75,22 @@ const ROCKET_THROW_SPEED = 0.16 * PACE
 const ROCKET_LIFE = 7 * 60     // frames a rocket flies before it blows up
 const LAUNCH_EVERY = 180       // frames between a launcher's rockets
 const LAUNCH_RANGE = 18        // launchers only fire with you this close
+const MAILBOX_SCALE = 1.5      // the mailbox's size (its model is 8 voxels: 1.5 blocks tall)
+const MAILBOX_REACH = 1.2      // the package this close to the mailbox (across the ground, and no higher than just over it) goes in; you this close finish the level
+const MAILBOX_FLAG_FRAMES = 30 // the flag takes this long to swing up
 const KEY_REACH = 1.0          // a loose key this close to a lock's keyhole (across the ground) goes in
 const MOVE_MAP_FRAMES = 60     // frames a moving map (drawbridge, door) takes to open or close
 const CAM_EASE = 0.08          // how quickly the camera turns to a new setting (share of the way per frame)
-const STARS_PER_DOOR = 3       // each level needs this many more stars than the last
 
 // ---------------------------------------------------------------- 2. asset numbers
 const V = {                    // vox models (also the scene markers' numbers)
   HERO: 0, HERO_STEP_A: 1, HERO_STEP_B: 2, CHICKEN_A: 3, CHICKEN_B: 4,
-  STAR: 5, COIN: 6, DOOR: 7, TREE: 8, BOX: 9, ROCK: 10, SHADOW: 11, SIGN: 12,
+  STAR: 5, MAILBOX: 6, DOOR: 7, TREE: 8, BOX: 9, ROCK: 10, SHADOW: 11, SIGN: 12,
   ROCKET: 13, LAUNCHER: 14, BUTTON: 15, KEY: 16, LOCK: 17, HELI: 18, PROPELLER: 19,
   GECKO: 20, GECKO_B: 21, GECKO_FLOOR: 22, GECKO_FLOOR_B: 23,   // on a wall (crawl frames a, b), and lying flat
   BUTTON_STAY: 24, BUTTON_TOGGLE: 25, BUTTON_TIMED: 26, TURTLE: 27, TURTLE_B: 28, SHELL: 29, BOMB: 30, BOMB_B: 31,
-  HERO_CARRY: 32, HERO_CARRY_A: 33, HERO_CARRY_B: 34, HERO_THROW_DOWN: 35,
-  SPRING: 36,   // arms up (standing, steps a, b); the throw-down pose
+  HERO_CARRY: 32, HERO_CARRY_A: 33, HERO_CARRY_B: 34,   // the dog with its arms up (standing, steps a, b)
+  HERO_THROW_DOWN: 35, SPRING: 36, MAILBOX_FLAG: 37, PACKAGE_SPAWN: 38, PACKAGE: 39,
 }
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
@@ -101,6 +103,8 @@ const HURTS = [T.WATER, T.LAVA]                  // tiles that send you (or an o
 // ---------------------------------------------------------------- 3. levels
 // The hub is scene 0. Its door markers are the levels, in marker order: the first door is LEVELS[0].
 // A level can have an init() that runs after its scene loads: set its cameras there (see below).
+// A level opens once the level before it (skipping bonus levels) is beaten. A bonus level has
+// `bonus: n`: it opens once you have n stars, and nothing waits on it.
 const HUB_SCENE = 0
 const LEVELS = [
   { name: 'first steps', scene: 1 },
@@ -144,12 +148,12 @@ const LEVELS = [
   } },
   { name: 'bombs away', scene: 13 },
   { name: 'spring fling', scene: 14 },
-  { name: 'level 15', scene: 15 },
+  { name: 'level 15', scene: 15, bonus: 10 },
   { name: 'level 16', scene: 16 },
   { name: 'level 17', scene: 17 },
   { name: 'level 18', scene: 18 },
   { name: 'level 19', scene: 19 },
-  { name: 'level 20', scene: 20 },
+  { name: 'level 20', scene: 20, bonus: 25 },
 ]
 
 // Cameras. A camera setting says where the camera sits, relative to the player:
@@ -175,7 +179,16 @@ const CAM_DEFAULT = { yaw: 0, height: 4, dist: 4, ahead: 3 }
 //     turns per second), about its map's origin (set the origin to its middle to spin in place).
 //     With a pause (frames), it turns a quarter turn at a time and rests that long between turns.
 //     Place it unturned in the scene.
-function starsNeeded(i) { return i * STARS_PER_DOOR }   // level 1 needs 0, level 2 needs 3, ...
+// beaten: delivered at least once (it has a best time)
+function beaten(i) { return progress.best[LEVELS[i].scene] != null }
+// open: a bonus level once you have its stars; any other level once the last non-bonus level before it is beaten
+function levelOpen(i) {
+  let lv = LEVELS[i]
+  if (!lv) return false
+  if (lv.bonus != null) return totalStars() >= lv.bonus
+  for (let j = i - 1; j >= 0; j--) if (LEVELS[j].bonus == null) return beaten(j)
+  return true                                          // the first level
+}
 
 // What the signposts say. A sign marker's yaw (in the Scene tab) picks its line: yaw 0 says the
 // first, yaw 1 the second, and so on. Words wrap to fit the box.
@@ -617,11 +630,59 @@ class Star extends Collectible {
   }
 }
 
-// The coin at the end of a level.
-class FinishCoin extends Collectible {
-  constructor(x, y, z) { super(x, y, z, V.COIN); this.reach = 1 }
-  collect() { super.collect(); finishLevel() }
-  draw() { vox(this.model, this.x, this.y + 0.15 * sin(time() / 2), this.z, 0, time(), 0, 2) }
+// The mailbox at the end of a level. Get the package into it (carried up to it or thrown in):
+// the flag goes up and it sparkles. Then touch it yourself to finish the level.
+class Mailbox extends Entity {
+  constructor(x, y, z, yaw) {
+    super(x, y, z)
+    this.yaw = yaw
+    this.full = false                                    // the package is in
+    this.flagT = 0                                       // frames since the flag started going up
+    this.done = false
+    this.near = false
+  }
+  // where the package goes in: the middle of the box on the post
+  get slot() { return { x: this.x, y: this.y + 0.85 * MAILBOX_SCALE, z: this.z } }
+  // something at (x, y, z) (its feet) is at the mailbox: close across the ground, from its foot to just over its top
+  reaches(x, y, z) {
+    return dist([x, z], [this.x, this.z]) < MAILBOX_REACH && y > this.y - 0.5 && y < this.y + MAILBOX_SCALE + 0.5
+  }
+  update() {
+    this.near = dist([player.x, player.z], [this.x, this.z]) < MAILBOX_REACH + 1 && abs(player.y - this.y) < 2
+    if (!this.full) {                                    // the package in your arms or flying past both count
+      let pkg = entities.find(e => e instanceof Package && !e.dead)
+      if (pkg && this.reaches(pkg.x, pkg.held ? pkg.carrier.y : pkg.y, pkg.z)) this.deliver(pkg)
+      return
+    }
+    this.flagT++
+    if (ticks % 5 == 0) sparkleBurst(this.x + rnd(1.2) - 0.6, this.y + rnd(1.6) + 0.2, this.z + rnd(1.2) - 0.6, 1, 0.02)
+    if (!this.done && this.flagT >= MAILBOX_FLAG_FRAMES && this.reaches(player.x, player.y, player.z)) {
+      this.done = true
+      finishLevel()
+    }
+  }
+  deliver(pkg) {
+    if (pkg.held) { pkg.carrier.held = null; pkg.release() }
+    pkg.dead = true
+    this.full = true
+    sfx(S.COIN)
+    let s = this.slot
+    sparkleBurst(s.x, s.y, s.z, 20, 0.08)
+  }
+  draw() {
+    drawShadow(this.x, this.y, this.z, 0.6)
+    vox(V.MAILBOX, this.x, this.y, this.z, 0, this.yaw, 0, MAILBOX_SCALE)
+    // the flag on its right side: lying along the box, swinging up (with a little overshoot) once it's full
+    let u = min(1, this.flagT / MAILBOX_FLAG_FRAMES)
+    let up = this.full ? 0.25 * (1 - (1 - u) ** 3 + 0.25 * sin(u * 0.5) * (1 - u)) : 0
+    let [fx, , fz] = dir3(this.yaw), k = MAILBOX_SCALE / 8
+    let side = 7 * k - 4 * k, back = -3 * k              // the hinge: just off the right side, toward the back
+    let hx = this.x + fz * side + fx * back, hz = this.z - fx * side + fz * back
+    vox(V.MAILBOX_FLAG, hx, this.y + 5.5 * k, hz, up, this.yaw, 0, MAILBOX_SCALE)
+  }
+  drawHud() {
+    if (this.near && !this.full) printc('bring the package here!', 200, 7, 0)
+  }
 }
 
 // ---------------------------------------------------------------- 6. objects
@@ -796,6 +857,28 @@ class Box extends GameObject {
     this.hw = 0.45; this.h = 0.9; this.r = 0.45
     this.solid = true
   }
+}
+
+// The package: carried, thrown and stood on like a box. Every level has one, appearing on its spawn
+// pad (PackageSpawn) and coming back there if it's lost: off the edge, into lava or water, or blown up.
+// Get it into the mailbox to finish the level (see Mailbox).
+class Package extends GameObject {
+  constructor(x, y, z) {
+    super(x, y, z, V.PACKAGE)
+    this.hw = 0.375; this.h = 0.75; this.r = 0.375
+    this.solid = true
+  }
+  respawn() {
+    super.respawn()
+    sfx(S.POOF)
+    sparkleBurst(this.x, this.y + 0.4, this.z, 10, 0.05)
+  }
+}
+
+// The package's spawn pad: a marker on the floor (it can't be picked up) that puts the package there
+// at the start, and again whenever it's lost.
+class PackageSpawn extends Entity {
+  draw() { vox(V.PACKAGE_SPAWN, this.x, this.y + 0.01, this.z, 0, 0, 0, 1.25) }
 }
 
 // A spring: carried, thrown and stood on like the box, but land on it from a jump (or a fall) and it
@@ -1465,10 +1548,9 @@ class Door extends Entity {
     this.yaw = yaw                                       // the marker's yaw points into the wall behind it
     this.index = index
     this.level = LEVELS[index]
-    this.need = starsNeeded(index)
     this.near = false
   }
-  get open() { return this.level && totalStars() >= this.need }
+  get open() { return levelOpen(this.index) }
   // a point in the door's own terms: how far to its side, and how far in (negative = in front)
   local(x, z) {
     let [fx, , fz] = dir3(this.yaw), dx = x - this.x, dz = z - this.z
@@ -1485,6 +1567,7 @@ class Door extends Entity {
     if (this.open && p.side < 0.9 && abs(p.in) < 0.6 && player.grounded) changeScene(() => enterLevel(this.index))
   }
   draw() {
+    if (this.level?.bonus != null) { pal(2, 9); pal(13, 10); pal(14, 7) }   // bonus levels: gold
     if (!this.open) for (let c of [2, 13, 14]) pal(c, 5)   // locked: grey inside
     vox(V.DOOR, this.x, this.y, this.z, 0, this.yaw, 0, 2)
     pal()
@@ -1492,8 +1575,10 @@ class Door extends Entity {
   drawHud() {
     if (!this.near || !this.level) return
     let n = this.index + 1
-    printc(`level ${n}: ${this.level.name}`, 200, 7, 0)
-    if (!this.open) return printc(`needs ${this.need} stars (you have ${totalStars()})`, 214, 8, 0)
+    let bonus = this.level.bonus
+    printc((bonus != null ? 'bonus ' : '') + `level ${n}: ${this.level.name}`, 200, bonus != null ? 10 : 7, 0)
+    if (!this.open) return printc(bonus != null ? `needs ${bonus} stars (you have ${totalStars()})`
+      : 'beat the level before it first', 214, 8, 0)
     let best = progress.best[this.level.scene]
     let found = (progress.stars[this.level.scene] || []).length
     printc(`stars found ${found}` + (best ? `   best ${best.toFixed(1)}s` : ''), 214, 7, 0)
@@ -1697,7 +1782,8 @@ function loadScene(n) {
 function spawn(v, x, y, z, yaw) {
   switch (v) {
     case V.STAR: return new Star(x, y, z)
-    case V.COIN: return new FinishCoin(x, y, z)
+    case V.MAILBOX: return new Mailbox(x, y, z, yaw)
+    case V.PACKAGE_SPAWN: entities.push(new Package(x, y, z)); return new PackageSpawn(x, y, z)   // (the package, then its pad)
     case V.DOOR: return new Door(x, y, z, yaw, entities.filter(e => e instanceof Door).length)   // in marker order
     case V.BOX: return new Box(x, y, z)
     case V.ROCK: return new Rock(x, y, z)
@@ -1777,8 +1863,8 @@ function updateTitle() {
 }
 
 function drawTitle() {
-  printc('adventure3d', 56, 7, 0, 3)
-  printc('a game about picking things up', 92, 10, 0)
+  printc('delivery dog', 56, 7, 0, 3)
+  printc('pick it up, drop it off', 92, 10, 0)
   if (hasSave()) {
     let items = [`continue  (${totalStars()} stars)`, 'new game']
     items.forEach((t, i) => {
@@ -1870,6 +1956,10 @@ function explode(x, y, z) {
         }
   }
   for (let e of entities) if (e.enemy && !e.dead && !e.held && dist(e.center(), { x, y, z }) < R) e.defeat()
+  for (let e of entities) if (e instanceof Package && !e.dead && dist(e.center(), { x, y, z }) < R) {   // blown up: back to its pad
+    if (e.held) { e.carrier.held = null; e.release() }
+    e.respawn()
+  }
   if (player.hurtTimer == 0 && dist(player.center(), { x, y, z }) < R) player.hurt()
 }
 
@@ -2075,11 +2165,13 @@ function _draw() {
     let found = stars.filter(e => e.found).length
     let total = stars.length
     print(`stars ${found}/${total}`, 4, 4, 10, 0)
+    let box = entities.find(e => e instanceof Mailbox)
+    if (box) print(box.full ? 'package delivered!' : 'deliver the package', 4, 14, box.full ? 11 : 7, 0)
     let t = `${(ticks / 60).toFixed(1)}s`
     print(t, 252 - textw(t), 4, 7, 0)
   }
   if (mode == 'done') {
-    printc('COIN GET!', 90, 10, 0, 3)
+    printc('DELIVERED!', 90, 10, 0, 3)
     printc(`time ${result.secs.toFixed(1)}s` + (result.newBest ? '   new best!' : `   best ${result.best.toFixed(1)}s`), 126, 7, 0)
     if (doneTimer >= DONE_MIN_FRAMES && time() % 1 < 0.6) printc('press x or o to continue', 160, 7, 0)
   }
