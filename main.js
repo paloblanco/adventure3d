@@ -54,9 +54,9 @@ const BOMB_SPEED = 0.025       // a bomb's walking speed
 const FUSE_FRAMES = 4 * 60     // a bomb blows up this long after you pick it up
 const BOMB_RETURN = 2 * 60     // a blown-up bomb walks back in at its marker after this long
 const BLAST_RADIUS = 1.8        // what a blast (bomb or rocket) reaches: cracked blocks, enemies, you
-const BLAST_FREEZE = 3         // an explosion freezes everything else this many frames...
-const BLAST_BLACK = 1          // ...showing a black ball the size of the blast for this many frames, then a white one,
-const BLAST_FLASH = 7          // ...which shrinks away by this frame (then the smoke)
+const BLAST_FREEZE = 6         // an explosion freezes everything else this many frames...
+const BLAST_BLACK = 2          // ...showing a black ball the size of the blast for this many frames, then a white one,
+const BLAST_FLASH = 10         // ...which shrinks away by this frame (then the smoke)
 const DIZZY_FRAMES = 90        // a thrown chicken is harmless this long after landing
 const FADE_FRAMES = 20         // scene changes: this long to black, and this long back
 const DONE_MIN_FRAMES = 15     // the "level complete" screen shows at least this long before X/O continues
@@ -1528,17 +1528,21 @@ class Blast extends Entity {
   }
   draw() {
     let t = this.t
+    outline()                                            // (no outlines on the flash or the smoke)
     if (t < BLAST_BLACK) sphere(this.x, this.y, this.z, this.r, 0, 16)
     else if (t < BLAST_FLASH) {
       let u = max(0, (t - BLAST_FREEZE) / (BLAST_FLASH - BLAST_FREEZE))   // full size during the freeze, then shrinking
       sphere(this.x, this.y, this.z, this.r * (1 - u * u), 7, 16)
     }
     for (let p of this.smoke) {
-      let a = t - p.wait                                 // each puff swells, drifts up and shrinks away
+      let a = t - p.wait                                 // each puff pops out, then drifts up, growing and fading away
       if (a < 0 || a > 40) continue
       let u = a / 40
-      sphere(p.x, p.y + p.vy * a, p.z, p.s * sin(0.5 * min(1, u * 1.6)) * (1 - u * 0.5), p.c, 8)
+      fillp(u, -1)
+      sphere(p.x, p.y + p.vy * a, p.z, p.s * (min(1, a / 4) + 0.6 * u), p.c, 8)
     }
+    fillp()
+    outline(0)
   }
 }
 
