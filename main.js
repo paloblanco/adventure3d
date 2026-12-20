@@ -53,6 +53,9 @@ const SHELL_FRAMES = 6 * 60    // how long a thrown shell slides before the turt
 const BOMB_SPEED = 0.025       // a bomb's walking speed
 const FUSE_FRAMES = 4 * 60     // a bomb blows up this long after you pick it up
 const BOMB_RETURN = 2 * 60     // a blown-up bomb walks back in at its marker after this long
+const SPRING_HEIGHT = 8.5      // landing on a spring throws your feet this high over its top (clears an 8-block wall)
+const SPRING_SPEED = sqrt(2 * GRAVITY * SPRING_HEIGHT)   // (the takeoff speed that reaches it)
+const SPRING_FRAMES = 30       // how long the spring wobbles after a bounce
 const BLAST_RADIUS = 1.8        // what a blast (bomb or rocket) reaches: cracked blocks, enemies, you
 const BLAST_FREEZE = 6         // an explosion freezes everything else this many frames...
 const BLAST_BLACK = 2          // ...showing a black ball the size of the blast for this many frames, then a white one,
@@ -84,12 +87,13 @@ const V = {                    // vox models (also the scene markers' numbers)
   ROCKET: 13, LAUNCHER: 14, BUTTON: 15, KEY: 16, LOCK: 17, HELI: 18, PROPELLER: 19,
   GECKO: 20, GECKO_B: 21, GECKO_FLOOR: 22, GECKO_FLOOR_B: 23,   // on a wall (crawl frames a, b), and lying flat
   BUTTON_STAY: 24, BUTTON_TOGGLE: 25, BUTTON_TIMED: 26, TURTLE: 27, TURTLE_B: 28, SHELL: 29, BOMB: 30, BOMB_B: 31,
-  HERO_CARRY: 32, HERO_CARRY_A: 33, HERO_CARRY_B: 34, HERO_THROW_DOWN: 35,   // arms up (standing, steps a, b); the throw-down pose
+  HERO_CARRY: 32, HERO_CARRY_A: 33, HERO_CARRY_B: 34, HERO_THROW_DOWN: 35,
+  SPRING: 36,   // arms up (standing, steps a, b); the throw-down pose
 }
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
   SPIN: 13, GRAB: 14, THROW: 15, CLUCK: 16, POOF: 17, STAR: 18, FLAP: 19, DOOR: 20, BLIP: 21,
-  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27, PROPELLER: 28, CLING: 29, SWITCH: 30, TICK: 31, FUSE: 32, CATCH: 33,
+  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27, PROPELLER: 28, CLING: 29, SWITCH: 30, TICK: 31, FUSE: 32, CATCH: 33, BOING: 34,
 }
 const T = { WATER: 7, LAVA: 10, BOUNCE: 15, CRACKED: 19 }   // tiles with an effect (cracked: blasts break it)
 const HURTS = [T.WATER, T.LAVA]                  // tiles that send you (or an object) back
@@ -139,7 +143,7 @@ const LEVELS = [
     moveMap('door', { pos: [1, 2, 14] }, { pos: [1, 6, 14] }, () => signal(0))   // the far timed button
   } },
   { name: 'bombs away', scene: 13 },
-  { name: 'level 14', scene: 14 },
+  { name: 'spring fling', scene: 14 },
   { name: 'level 15', scene: 15 },
   { name: 'level 16', scene: 16 },
   { name: 'level 17', scene: 17 },
@@ -192,6 +196,7 @@ const SIGN_LINES = [
   "Red blocks are solid while the switch is on, blue blocks while it's off. Hit a purple button to flip them.",
   "Grab a turtle and it hides in its shell. Throw it: it slides, bounces off walls, presses buttons and grabs stars.",
   "Grab a bomb to light its fuse, then throw it! Blasts break cracked blocks. Rockets blast them too.",
+  "Jump onto the spring and it flings you way up! Carry it, set it down where you need it, and boing.",
 ]
 
 // game state
@@ -413,7 +418,10 @@ class Player extends Entity {
     let was = this.grounded
     this.grounded = moveBody(this).grounded
     if (this.grounded) { this.airSpinUsed = false; this.airJumps = 0; this.highJump = false }
-    if (this.grounded && !was && this.vyPre < -0.05 * PACE) this.land(-this.vyPre / PACE)   // (land and the squash work in the original pace)
+    if (this.grounded && !was && this.vyPre < -0.05 * PACE) {
+      this.land(-this.vyPre / PACE)                      // (land and the squash work in the original pace)
+      if (this.groundObj instanceof Spring) { this.groundObj.bounce(this); this.grounded = false }
+    }
     if (this.mods.climb && !this.grabbing) this.tryClimb()
   }
 
@@ -787,6 +795,33 @@ class Box extends GameObject {
     this.scale = 0.9
     this.hw = 0.45; this.h = 0.9; this.r = 0.45
     this.solid = true
+  }
+}
+
+// A spring: carried, thrown and stood on like the box, but land on it from a jump (or a fall) and it
+// throws you SPRING_HEIGHT up (see Player.physics), with a stretch and a wobble.
+class Spring extends GameObject {
+  constructor(x, y, z) {
+    super(x, y, z, V.SPRING)
+    this.scale = 0.9
+    this.hw = 0.45; this.h = 0.9; this.r = 0.45
+    this.solid = true
+    this.boing = 0                                       // frames left of the wobble
+  }
+  bounce(body) {
+    body.vy = SPRING_SPEED
+    this.boing = SPRING_FRAMES
+    sfx(S.BOING)
+    dustRing(this.x, this.y + this.h, this.z, 0.45, 12, 0.05)
+  }
+  update() {
+    super.update()
+    if (this.boing > 0) this.boing--
+  }
+  draw() {
+    let u = this.boing / SPRING_FRAMES                   // stretched tall, wobbling down to still
+    let sy = 1 + 0.45 * u * cos((1 - u) * 2.5), sxz = 1 / sqrt(sy)
+    vox(this.model, this.x, this.y, this.z, 0, this.yaw, 0, this.scale * sxz, this.scale * sy, this.scale * sxz)
   }
 }
 
@@ -1554,7 +1589,7 @@ class Blast extends Entity {
 // b.groundMap: the map it stands on (-1 for none), so moving maps can carry it (see carryRiders).
 function moveBody(b) {
   let steps = max(1, ceil(max(abs(b.vx), abs(b.vy), abs(b.vz)) / (b.r * 0.5)))
-  let grounded = false, touched = false, groundMap = -1
+  let grounded = false, touched = false, groundMap = -1, groundObj = null
   for (let i = 0; i < steps; i++) {
     let cx = b.x + b.vx / steps, cy = b.y + b.r + b.vy / steps, cz = b.z + b.vz / steps
     let [x, y, z, nx, ny, nz, standsOn] = mpush(solidMaps, cx, cy, cz, b.r)
@@ -1569,13 +1604,14 @@ function moveBody(b) {
       if (!push) continue
       ;[x, y, z, nx, ny, nz] = push
       touched = true
-      if (ny > 0.5) grounded = true
+      if (ny > 0.5) { grounded = true; groundObj = s }
       stopInto(b, nx, ny, nz)
     }
     b.x = x; b.y = y - b.r; b.z = z
   }
   if (grounded && b.vy < 0) b.vy = 0
   b.groundMap = groundMap
+  b.groundObj = groundObj                               // the solid object it stands on (springs bounce you)
   return { grounded, touched }
 }
 
@@ -1674,6 +1710,7 @@ function spawn(v, x, y, z, yaw) {
     case V.BUTTON: case V.BUTTON_STAY: case V.BUTTON_TOGGLE: case V.BUTTON_TIMED: return new Button(x, y, z, yaw, v)
     case V.TURTLE: return new Turtle(x, y, z, yaw)
     case V.BOMB: return new Bomb(x, y, z, yaw)
+    case V.SPRING: return new Spring(x, y, z)
     case V.KEY: return new Key(x, y, z)
     case V.LOCK: return new Lock(x, y, z, yaw)
     default: return new Decor(v, x, y, z, yaw)

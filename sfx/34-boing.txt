@@ -1,0 +1,8 @@
+name boing
+speed 4 loop 0 0
+# pitch wave volume effect (pitch 33 = A 440 Hz)
+19 0 6 1
+31 0 6 1
+36 0 5 2
+40 0 5 2
+43 0 4 5
