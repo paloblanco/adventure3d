@@ -76,6 +76,8 @@ const ROCKET_LIFE = 7 * 60     // frames a rocket flies before it blows up
 const LAUNCH_EVERY = 180       // frames between a launcher's rockets
 const LAUNCH_RANGE = 18        // launchers only fire with you this close
 const PAD_H = 1.25 / 8          // the package spawn pad's height (one voxel of its model, drawn at 1.25)
+const GEM_COLORS = [[11, 3], [12, 1], [14, 2], [10, 9]]   // gem sets by id (0 green, 1 blue, 2 pink, 3 yellow): body, shade
+const PROMPT_FRAMES = 60       // how long a prompt like "2 of 5" stays up
 const MAILBOX_SCALE = 1.5      // the mailbox's size (its model is 8 voxels: 1.5 blocks tall)
 const MAILBOX_REACH = 1.2      // the package this close to the mailbox (across the ground, and no higher than just over it) goes in; you this close finish the level
 const MAILBOX_FLAG_FRAMES = 30 // the flag takes this long to swing up
@@ -91,12 +93,12 @@ const V = {                    // vox models (also the scene markers' numbers)
   GECKO: 20, GECKO_B: 21, GECKO_FLOOR: 22, GECKO_FLOOR_B: 23,   // on a wall (crawl frames a, b), and lying flat
   BUTTON_STAY: 24, BUTTON_TOGGLE: 25, BUTTON_TIMED: 26, TURTLE: 27, TURTLE_B: 28, SHELL: 29, BOMB: 30, BOMB_B: 31,
   HERO_CARRY: 32, HERO_CARRY_A: 33, HERO_CARRY_B: 34,   // the dog with its arms up (standing, steps a, b)
-  HERO_THROW_DOWN: 35, SPRING: 36, MAILBOX_FLAG: 37, PACKAGE_SPAWN: 38, PACKAGE: 39,
+  HERO_THROW_DOWN: 35, SPRING: 36, MAILBOX_FLAG: 37, PACKAGE_SPAWN: 38, PACKAGE: 39, GEM: 40,
 }
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
   SPIN: 13, GRAB: 14, THROW: 15, CLUCK: 16, POOF: 17, STAR: 18, FLAP: 19, DOOR: 20, BLIP: 21,
-  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27, PROPELLER: 28, CLING: 29, SWITCH: 30, TICK: 31, FUSE: 32, CATCH: 33, BOING: 34,
+  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27, PROPELLER: 28, CLING: 29, SWITCH: 30, TICK: 31, FUSE: 32, CATCH: 33, BOING: 34, GEM: 35,
 }
 const T = { WATER: 7, LAVA: 10, BOUNCE: 15, CRACKED: 19 }   // tiles with an effect (cracked: blasts break it)
 const HURTS = [T.WATER, T.LAVA]                  // tiles that send you (or an object) back
@@ -149,7 +151,11 @@ const LEVELS = [
   } },
   { name: 'bombs away', scene: 13 },
   { name: 'spring fling', scene: 14 },
-  { name: 'level 15', scene: 15, bonus: 10 },
+  { name: 'gem hunt', scene: 15, bonus: 10, init() {
+    // each set of gems opens its door: green (0) the mailbox room, blue (1) the star closet
+    moveMap('green door', { pos: [9, 2, 20] }, { pos: [9, 6, 20] }, () => signal(0))
+    moveMap('blue door', { pos: [2, 2, 20] }, { pos: [2, 6, 20] }, () => signal(1))
+  } },
   { name: 'level 16', scene: 16 },
   { name: 'level 17', scene: 17 },
   { name: 'level 18', scene: 18 },
@@ -180,6 +186,9 @@ const CAM_DEFAULT = { yaw: 0, height: 4, dist: 4, ahead: 3 }
 //     turns per second), about its map's origin (set the origin to its middle to spin in place).
 //     With a pause (frames), it turns a quarter turn at a time and rests that long between turns.
 //     Place it unturned in the scene.
+// shows `text` in colour c in the middle of the screen for PROMPT_FRAMES (e.g. "2 of 5")
+function showPrompt(text, c) { prompt = { text, c, t: PROMPT_FRAMES } }
+
 // beaten: delivered at least once (it has a best time)
 function beaten(i) { return progress.best[LEVELS[i].scene] != null }
 // open: a bonus level once you have its stars; any other level once the last non-bonus level before it is beaten
@@ -211,6 +220,7 @@ const SIGN_LINES = [
   "Grab a turtle and it hides in its shell. Throw it: it slides, bounces off walls, presses buttons and grabs stars.",
   "Grab a bomb to light its fuse, then throw it! Blasts break cracked blocks. Rockets blast them too.",
   "Jump onto the spring and it flings you way up! Carry it, set it down where you need it, and boing.",
+  "Gems come in sets of five. Find a whole set and something opens up! Thrown things grab gems too.",
 ]
 
 // game state
@@ -233,6 +243,8 @@ let namedMaps = {}             // this scene's named map placements: { name: map
 let solidMaps = []             // the maps you collide with: levelMaps less any switched off (see onOffMap)
 let ghostMaps = new Set()      // maps switched off: drawn see-through, not solid
 let toggles = {}               // toggle buttons' state, by id (all toggle buttons with an id share it)
+let gemsTotal = {}, gemsGot = {} // gems in the level and picked up, by set id (see Gem)
+let prompt = null              // a short message in the middle of the screen: { text, c, t } (see showPrompt)
 let bits = []                  // dust and smoke: { x, y, z, vx, vy, vz, c, s, life, g, drag }
 let progress = { stars: {}, best: {} }   // saved: stars found and best times, by scene number
 
@@ -636,6 +648,32 @@ class Star extends Collectible {
   }
 }
 
+// A gem. Gems come in sets (a set is the gems with the same id: the marker's yaw, which also picks its
+// colour from GEM_COLORS). Each one picked up (by you or a thrown thing) shows "n of 5"; once a whole set
+// is picked up, signal(id) is on for good, like a stay button: a door can open for it (moveMap) or blocks
+// appear (onOffMap). Sets are counted when the level loads (gemsTotal) and aren't saved.
+class Gem extends Collectible {
+  constructor(x, y, z, id) {
+    super(x, y + 0.4, z, V.GEM)
+    this.id = id
+    gemsTotal[id] = (gemsTotal[id] ?? 0) + 1
+  }
+  collect() {
+    this.dead = true
+    let got = gemsGot[this.id] = (gemsGot[this.id] ?? 0) + 1, all = gemsTotal[this.id]
+    let [c] = GEM_COLORS[this.id % GEM_COLORS.length]
+    sparkleBurst(this.x, this.y + 0.3, this.z, 10, 0.06)
+    if (got < all) { sfx(S.GEM); showPrompt(`${got} of ${all}`, c) }
+    else { sfx(S.POWERUP); showPrompt(`${got} of ${all}!`, c) }
+  }
+  draw() {
+    let [c, shade] = GEM_COLORS[this.id % GEM_COLORS.length]
+    pal(11, c); pal(3, shade)
+    vox(this.model, this.x, this.y + 0.1 * sin(time()), this.z, 0, time() / 2, 0, 0.8)
+    pal()
+  }
+}
+
 // The mailbox at the end of a level. Get the package into it (carried up to it or thrown in):
 // the flag goes up and it sparkles. Then touch it yourself to finish the level.
 class Mailbox extends Entity {
@@ -821,7 +859,7 @@ class GameObject extends Entity {
   // a thrown thing picks up any star it flies through
   collectStars() {
     for (let e of entities)
-      if (e instanceof Star && !e.found && dist(e.center(), this.center()) < e.reach + this.hw) e.collect()
+      if ((e instanceof Star && !e.found || e instanceof Gem && !e.dead) && dist(e.center(), this.center()) < e.reach + this.hw) e.collect()
   }
 
   // for enemies: hurt the player on touch, unless they're spinning (that's how they grab it)
@@ -1780,6 +1818,7 @@ function loadScene(n) {
   solidMaps = levelMaps.slice()
   ghostMaps = new Set()
   toggles = {}
+  gemsTotal = {}; gemsGot = {}; prompt = null
   camDefault = CAM_DEFAULT                             // a level's init() can change these
   camZones = []
   for (let [v, x, y, z, yaw] of s.things) {
@@ -1795,6 +1834,7 @@ function spawn(v, x, y, z, yaw) {
   switch (v) {
     case V.STAR: return new Star(x, y, z)
     case V.MAILBOX: return new Mailbox(x, y, z, yaw)
+    case V.GEM: return new Gem(x, y, z, yaw)
     case V.PACKAGE_SPAWN: entities.push(new Package(x, y + PAD_H, z)); return new PackageSpawn(x, y, z)   // (the package on its pad)
     case V.DOOR: return new Door(x, y, z, yaw, entities.filter(e => e instanceof Door).length)   // in marker order
     case V.BOX: return new Box(x, y, z)
@@ -1939,7 +1979,10 @@ function wrap(text, w) {
 function cameraDefault(setting) { camDefault = { ...CAM_DEFAULT, ...setting } }
 
 // ---- switches and moving maps (see the note under CAM_DEFAULT)
-function signal(id) { return entities.some(e => (e instanceof Button || e instanceof Lock) && e.id == id && e.on) }
+function signal(id) {
+  return entities.some(e => (e instanceof Button || e instanceof Lock) && e.id == id && e.on)
+    || gemsTotal[id] > 0 && gemsGot[id] >= gemsTotal[id]  // a whole set of gems
+}
 // On/off blocks: the named map placement is solid while when() is true, and see-through (and not
 // solid) while it isn't. E.g. onOffMap('red', () => signal(0)); onOffMap('blue', () => !signal(0))
 function onOffMap(name, when) { entities.push(new OnOffMap(namedMap(name), when)) }
@@ -2170,6 +2213,11 @@ function _draw() {
   // the HUD, in screen pixels (256 x 256)
   if (title) { drawTitle(); return drawFade() }
   for (let e of entities) e.drawHud()
+  if (prompt && mode == 'play') {                      // a prompt pops in big, then sits, then blinks out
+    let age = PROMPT_FRAMES - prompt.t
+    if (prompt.t > 12 || prompt.t % 4 < 2) printc(prompt.text, age < 4 ? 64 : 60, prompt.c, 0, age < 4 ? 3 : 2)
+    if (--prompt.t <= 0) prompt = null
+  }
   if (level < 0) {
     print(`stars ${totalStars()}`, 4, 4, 10, 0)
   } else {

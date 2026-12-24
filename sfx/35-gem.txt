@@ -1,0 +1,6 @@
+name gem
+speed 3 loop 0 0
+# pitch wave volume effect (pitch 33 = A 440 Hz)
+40 0 5 0
+47 0 5 0
+52 0 4 5

@@ -1,5 +1,5 @@
-// BLOCKO3D: keeps this game's files on the device so it plays offline (build 006ea1fc)
-const CACHE = 'b3d-' + self.registration.scope + '-006ea1fc';
+// BLOCKO3D: keeps this game's files on the device so it plays offline (build 2e619154)
+const CACHE = 'b3d-' + self.registration.scope + '-2e619154';
 const FILES = ["./","index.html","delivery-dog.js","manifest.webmanifest","icon-192.png","icon-512.png"];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
