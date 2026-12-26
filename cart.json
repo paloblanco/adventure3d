@@ -171,11 +171,11 @@
       ]
     },
     {
-      "name": "bombs away",
+      "name": "cliff climber",
       "size": [
-        18,
-        8,
-        26
+        22,
+        22,
+        64
       ],
       "origin": [
         0,
@@ -184,11 +184,11 @@
       ]
     },
     {
-      "name": "spring fling",
+      "name": "spring peaks",
       "size": [
-        18,
-        12,
-        30
+        22,
+        26,
+        64
       ],
       "origin": [
         0,
@@ -197,11 +197,11 @@
       ]
     },
     {
-      "name": "gem hunt",
+      "name": "gem caves",
       "size": [
-        20,
-        10,
-        30
+        24,
+        16,
+        76
       ],
       "origin": [
         0,
@@ -210,11 +210,11 @@
       ]
     },
     {
-      "name": "level 16",
+      "name": "the long throw",
       "size": [
-        12,
-        8,
-        30
+        24,
+        16,
+        80
       ],
       "origin": [
         0,

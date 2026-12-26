@@ -167,6 +167,17 @@ const LEVELS = [
   { name: 'rotor coast', scene: 12, init() {
     onOffMap('bridge', () => signal(1))
   } },
+  { name: 'cliff climber', scene: 13, init() {
+    moveMap('lift 1', { pos: [9, 1, 12] }, { pos: [9, 7, 12] }, () => ticks % 360 >= 180 && signal(1))
+    moveMap('lift 2', { pos: [9, 7, 26] }, { pos: [9, 13, 26] }, () => ticks % 360 >= 180 && signal(2))
+  } },
+  { name: 'spring peaks', scene: 14 },
+  { name: 'gem caves', scene: 15, init() {
+    moveMap('green door', { pos: [10, 2, 14] }, { pos: [10, 6, 14] }, () => signal(0))
+    moveMap('blue door', { pos: [10, 2, 48] }, { pos: [10, 6, 48] }, () => signal(1))
+    moveMap('pink door', { pos: [17, 2, 64] }, { pos: [17, 6, 64] }, () => signal(2))
+  } },
+  { name: 'the long throw', scene: 16 },
 ]
 // <<< levels
 
@@ -322,6 +333,15 @@ const SIGN_LINES = [
   "A helicopter! Spin to grab it, then hold O past the top of a jump to hover as long as you like.",
   "Can't hover with the package... jump and throw it over to the island first!",
   "Hover out to the button on that far island to bring up the bridge.",
+  "A gecko! Hold one and walk into a wall to climb it. Push away to climb down, or jump to let go.",
+  "That button starts the lift. Now go back down for the package!",
+  "Springs! Land on one to fly high. Set it down by the cliff, then bring the package and bounce!",
+  "Bounce across the gap: a spring's high jump goes far too.",
+  "Gems come in sets of five. Find all five of a colour and something opens!",
+  "Sometimes the package has to fly! Jump and throw at the top of your jump to toss it higher and farther.",
+  "Throw it over the wall, then take the long way round on the right.",
+  "A gap and a step up: too much while you carry something. Throw first, then spin-jump!",
+  "The mailbox is fenced in! Throw the package over the fence... and find your own way in.",
 ]
 // <<< signs
 
