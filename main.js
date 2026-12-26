@@ -116,16 +116,42 @@ const HUB_SCENE = 0
 const LEVELS = [
   { name: 'first delivery', scene: 1 },
   { name: 'box steps', scene: 2, init() {
-    moveMap('gate 1', { pos: [7, 2, 12], angle: [0, 0, 0] }, { pos: [7, 6, 12], angle: [0, 0, 0] }, () => signal(1))
-    moveMap('gate 2', { pos: [7, 6, 34], angle: [0, 0, 0] }, { pos: [7, 10, 34], angle: [0, 0, 0] }, () => signal(2))
+    moveMap('gate 1', { pos: [7, 2, 12] }, { pos: [7, 6, 12] }, () => signal(1))
+    moveMap('gate 2', { pos: [7, 6, 34] }, { pos: [7, 10, 34] }, () => signal(2))
   } },
   { name: 'chicken run', scene: 3 },
   { name: 'button up', scene: 4, init() {
-    moveMap('gate 1', { pos: [8, 2, 12], angle: [0, 0, 0] }, { pos: [8, 6, 12], angle: [0, 0, 0] }, () => signal(1))
-    moveMap('gate 2', { pos: [8, 2, 22], angle: [0, 0, 0] }, { pos: [8, 6, 22], angle: [0, 0, 0] }, () => signal(2))
-    moveMap('closet', { pos: [16, 2, 15], angle: [0, 0, 0] }, { pos: [16, 6, 15], angle: [0, 0, 0] }, () => signal(3))
-    moveMap('gate 3', { pos: [8, 4, 42], angle: [0, 0, 0] }, { pos: [8, 8, 42], angle: [0, 0, 0] }, () => signal(4))
-    moveMap('gate 4', { pos: [8, 4, 61], angle: [0, 0, 0] }, { pos: [8, 8, 61], angle: [0, 0, 0] }, () => signal(5))
+    moveMap('gate 1', { pos: [8, 2, 12] }, { pos: [8, 6, 12] }, () => signal(1))
+    moveMap('gate 2', { pos: [8, 2, 22] }, { pos: [8, 6, 22] }, () => signal(2))
+    moveMap('closet', { pos: [16, 2, 15] }, { pos: [16, 6, 15] }, () => signal(3))
+    moveMap('gate 3', { pos: [8, 4, 42] }, { pos: [8, 8, 42] }, () => signal(4))
+    moveMap('gate 4', { pos: [8, 4, 61] }, { pos: [8, 8, 61] }, () => signal(5))
+  } },
+  { name: 'lock and key', scene: 5, init() {
+    moveMap('gate 1', { pos: [8, 2, 12] }, { pos: [8, 6, 12] }, () => signal(1))
+    moveMap('gate 2', { pos: [7, 2, 22] }, { pos: [7, 6, 22] }, () => signal(2))
+    moveMap('gate 3', { pos: [8, 4, 46] }, { pos: [8, 8, 46] }, () => signal(3))
+    moveMap('gate 4', { pos: [8, 2, 68] }, { pos: [8, 6, 68] }, () => signal(5) && signal(6))
+    moveMap('closet', { pos: [16, 2, 74] }, { pos: [16, 6, 74] }, () => signal(4))
+  } },
+  { name: 'rocket alley', scene: 6 },
+  { name: 'moving parts', scene: 7, init() {
+    moveMap('lift 1', { pos: [9, 1, 12] }, { pos: [9, 7, 12] }, () => ticks % 360 >= 180)
+    spinMap('log', [0, 0, 0.06])
+    spinMap('cube 1', [0, 0.1, 0])
+    spinMap('cube 2', [0.5, 0, 0], 90)
+    spinMap('cube 3', [0, 0, 0.5], 120)
+    moveMap('lift 2', { pos: [9, 7, 70] }, { pos: [9, 1, 70] }, () => ticks % 360 >= 180)
+  } },
+  { name: 'on the clock', scene: 8, init() {
+    moveMap('gate 1', { pos: [9, 2, 12] }, { pos: [9, 6, 12] }, () => signal(1))
+    moveMap('gate 2', { pos: [9, 2, 30] }, { pos: [9, 6, 30] }, () => signal(2))
+    moveMap('door a', { pos: [9, 2, 48] }, { pos: [9, 6, 48] }, () => signal(3))
+    moveMap('door b', { pos: [9, 2, 56] }, { pos: [9, 6, 56] }, () => !signal(3))
+    moveMap('relay 1', { pos: [9, 2, 66] }, { pos: [9, 6, 66] }, () => signal(5))
+    moveMap('relay 2', { pos: [9, 2, 76] }, { pos: [9, 6, 76] }, () => signal(6))
+    moveMap('relay 3', { pos: [9, 4, 84] }, { pos: [9, 8, 84] }, () => signal(7))
+    moveMap('star door', { pos: [17, 4, 91] }, { pos: [17, 8, 91] }, () => signal(8))
   } },
 ]
 // <<< levels
@@ -257,6 +283,20 @@ const SIGN_LINES = [
   "To throw far, jump and throw at the top of your jump.",
   "A red button works only while something sits on it. Rocks are heavy, but they stay put!",
   "Blue buttons stay down for good.",
+  "A lock! Throw the key at its keyhole to open the door: walking it in won't work. Spin at a lock to take its key back.",
+  "This lock sits in the wall: it has a keyhole on each side.",
+  "Two locks, two keys. Both doors need both!",
+  "Rockets fly straight until they hit something. Don't touch one... unless you're spinning. Then you can grab it!",
+  "Cracked walls! Grab a rocket and throw it at one.",
+  "Rockets come down this lane. Duck into the side spots!",
+  "Spin right next to the lane as a rocket goes by to grab it.",
+  "Some floors move. Ride them! Wait for the lift to come down, then hop on.",
+  "Walk across the rolling log. Lean against the roll, or it'll tip you off!",
+  "These cubes tip over now and then. Hop across while they rest!",
+  "An orange button stays down for a few seconds, ticking. Hurry through!",
+  "This one's far from its door. Carry the package with you and run!",
+  "Purple buttons flip a door each time they're pressed: this one opens one door and shuts the other.",
+  "A relay! Each button opens the next door for just a moment.",
 ]
 // <<< signs
 
@@ -424,7 +464,7 @@ class Player extends Entity {
     let best = null, bestD = PICK_RANGE
     for (let e of entities) {
       if (!(e instanceof GameObject) || !e.canPickUp()) continue
-      let d = dist(e.center(), this.center())
+      let d = dist((e.lock ?? e).center(), this.center())   // (a key in a lock: spin at the lock, from either side)
       if (d < bestD) { best = e; bestD = d }
     }
     if (best) {
