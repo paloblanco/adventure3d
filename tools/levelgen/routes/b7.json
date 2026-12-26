@@ -1,0 +1,4 @@
+[{fetch:'Gecko'}, {to:[8.5,10.5],nojump:1}, {to:[8.5,13],nojump:1}, {to:[12.5,17.5],nojump:1}, {wait:20}, {to:[12.5,12.4],nojump:1}, {to:[12.5,10],nojump:1}, {wait:30}, {drop:1}, {to:[12.5,7],nojump:1},
+ {fetch:'Package'}, {to:[6.5,10.8],nojump:1}, {until:'player.grounded && abs(groundBelow(6.5, 20, 13) - 2) < 0.3'}, {to:[6.5,13],nojump:1}, {until:'player.y > 13.8'}, {to:[9,16],nojump:1}, {to:[9,22],nojump:1}, {drop:1}, {to:[11,20],nojump:1},
+ {fetch:'Gecko'}, {to:[8.5,23.5],nojump:1}, {to:[8.5,26],nojump:1}, {to:[12.5,30.5],nojump:1}, {wait:20}, {to:[12.5,25.4],nojump:1}, {to:[12.5,23],nojump:1}, {wait:30}, {drop:1}, {to:[12.5,21],nojump:1},
+ {fetch:'Package'}, {to:[6.5,23.8],nojump:1}, {until:'player.grounded && abs(groundBelow(6.5, 30, 26) - 14) < 0.3'}, {to:[6.5,26],nojump:1}, {until:'player.y > 23.8'}, {to:[9,30],nojump:1}, {to:[9.5,44.4],nojump:1}, {wait:90}, {to:[9.5,44.6],nojump:1}, {wait:60}]

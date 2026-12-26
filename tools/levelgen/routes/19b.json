@@ -1,0 +1,5 @@
+[{tp:[10.5,8,43.5]}, {wait:5}, [12.5,50], {drop:1}, [11,48.5], [9,60.5], {until:"entities.some(r=>r instanceof Rocket&&abs(r.z-60.5)<1&&r.x>6.6&&r.x<7.4)"}, {spin:1},
+ [10.5,63.4], {throw:[0,1]}, {wait:40}, [10.5,51], {fetch:'Package'},
+ {until:"!entities.some(r=>r instanceof Rocket&&abs(r.z-54.5)<1&&r.x<11.5)"}, [10.5,57.5], {until:"!entities.some(r=>r instanceof Rocket&&abs(r.z-60.5)<1&&r.x<11.5)"}, [10.5,66.5],
+ [10.5,70], {drop:1}, [12,70], {fetch:'Bomb'}, [10.5,77.5], {throw:[0,1]}, [10.5,70.5], {wait:250}, {fetch:'Bomb'}, [10.5,79.8], {throw:[0,1]}, [10.5,73], {wait:250},
+ {fetch:'Package'}, [10.5,83], [10.5,89.8], {wait:60}]

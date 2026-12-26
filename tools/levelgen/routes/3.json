@@ -1,0 +1,5 @@
+[[12.6,3.5], {grab:1}, [9.5,9.4], {hop:[9.5,9.4], throwAt:26, aim:[0,1]}, {fetch:'Chicken'}, [9.5,9.4], {glide:[7.5,17.5], n:14}, {throw:[1,0]}, {wait:30}, [6.5,19],
+ {fetch:'Package'}, [7.5,28.4], {hop:[7.5,28.4], throwAt:26, aim:[0,1]}, [6.5,24], {fetch:'Chicken'}, [7.5,28.4], {glide:[7.5,36.5], n:14}, {throw:[1,0]}, {wait:30}, [6.5,38],
+ {fetch:'Package'}, [7.5,41.4], {hop:[7.5,41.4], throwAt:26, aim:[0,1]}, {fetch:'Chicken'}, [7.5,41.4], {glide:[7.5,49], n:14}, {throw:[1,0]}, {wait:30}, [6.5,51],
+ {fetch:'Package'}, [7.5,64.4], {hop:[7.5,64.4], throwAt:26, aim:[0,1]}, [6.5,60], {fetch:'Chicken'}, [7.5,64.4], {glide:[7.5,72.5], n:14}, {throw:[1,0]}, {wait:30}, [6.5,73],
+ {fetch:'Package'}, [9.5,76], {wait:60}]

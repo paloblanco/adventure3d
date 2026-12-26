@@ -1,0 +1,3 @@
+[{fetch:'Spring'}, [9.5,12.9], {drop:1}, [11,11], {fetch:'Package'}, [9.5,11.2], {bounce:[9.5,12.9], then:[9.5,16]}, {wait:20},
+ [7.5,18], {drop:1}, [9.5,19.5], {fetch:"Spring"}, [9.5,29.0], {drop:1}, [9.5,26], {fetch:'Package'}, [9.5,27.4], {bounce:[9.5,29.0], then:[9.5,38]}, {wait:20}, {drop:1}, [11,39],
+ {fetch:'Spring'}, [9.5,46.9], {drop:1}, [9.5,44], {fetch:'Package'}, [9.5,45.2], {bounce:[9.5,46.9], then:[9.5,51]}, [9.5,56.8], {wait:60}]
