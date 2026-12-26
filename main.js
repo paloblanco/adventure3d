@@ -112,59 +112,124 @@ const HURTS = [T.WATER, T.LAVA]                  // tiles that send you (or an o
 // A level opens once the level before it (skipping bonus levels) is beaten. A bonus level has
 // `bonus: n`: it opens once you have n stars, and nothing waits on it.
 const HUB_SCENE = 0
+const HUB_CENTER = [48, 4, 44]   // what the title screen circles
+// >>> levels
 const LEVELS = [
-  { name: 'first steps', scene: 1 },
-  { name: 'chicken coop', scene: 2 },
-  { name: 'spiral tower', scene: 3, init() {
-    cameraDefault({ yaw: 0.125 })                                  // at an angle, for a change
-    cameraZone([2, 0, 7], [26, 40, 31], { around: [14, 18], dist: 3.5, height: 3.5, ahead: 2 })   // circling the tower
+  { name: 'first delivery', scene: 1 },
+  { name: 'box steps', scene: 2, init() {
+    moveMap('gate 1', { pos: [7, 2, 12] }, { pos: [7, 6, 12] }, () => signal(1))
+    moveMap('gate 2', { pos: [7, 6, 34] }, { pos: [7, 10, 34] }, () => signal(2))
   } },
-  { name: 'rocket range', scene: 4 },
-  { name: 'drawbridge', scene: 5, init() {
-    // the scene places "bridge" raised; button 0 lowers it
-    moveMap('bridge', { angle: [-0.25, 0, 0] }, { angle: [0, 0, 0] }, () => signal(0))
+  { name: 'chicken run', scene: 3 },
+  { name: 'button up', scene: 4, init() {
+    moveMap('gate 1', { pos: [8, 2, 12] }, { pos: [8, 6, 12] }, () => signal(1))
+    moveMap('gate 2', { pos: [8, 2, 22] }, { pos: [8, 6, 22] }, () => signal(2))
+    moveMap('closet', { pos: [16, 2, 15] }, { pos: [16, 6, 15] }, () => signal(3))
+    moveMap('gate 3', { pos: [8, 4, 42] }, { pos: [8, 8, 42] }, () => signal(4))
+    moveMap('gate 4', { pos: [8, 4, 61] }, { pos: [8, 8, 61] }, () => signal(5))
   } },
-  { name: 'locks', scene: 6, init() {
-    // each door slides up 4 while its lock holds the key (lock 0: the coin door, lock 1: the star door)
-    moveMap('coin door', { pos: [10, 2, 17] }, { pos: [10, 6, 17] }, () => signal(0))
-    moveMap('star door', { pos: [2, 2, 17] }, { pos: [2, 6, 17] }, () => signal(1))
+  { name: 'lock and key', scene: 5, init() {
+    moveMap('gate 1', { pos: [8, 2, 12] }, { pos: [8, 6, 12] }, () => signal(1))
+    moveMap('gate 2', { pos: [7, 2, 22] }, { pos: [7, 6, 22] }, () => signal(2))
+    moveMap('gate 3', { pos: [8, 4, 46] }, { pos: [8, 8, 46] }, () => signal(3))
+    moveMap('gate 4', { pos: [8, 2, 68] }, { pos: [8, 6, 68] }, () => signal(5) && signal(6))
+    moveMap('closet', { pos: [16, 2, 74] }, { pos: [16, 6, 74] }, () => signal(4))
   } },
+  { name: 'rocket alley', scene: 6 },
   { name: 'moving parts', scene: 7, init() {
-    moveMap('lift', { pos: [6, 2, 9] }, { pos: [6, 6, 9] }, () => signal(0))   // up to the ledge while button 0 is down
-    spinMap('log', [0, 0, 0.05])                       // rolls slowly along its length
-    spinMap('cube 1', [0, 0.1, 0])                     // turns flat, like a turntable
-    spinMap('cube 2', [0.5, 0, 0], 90)                 // tips forward a quarter turn, then rests 1.5 s
-    spinMap('cube 3', [0, 0, 0.5], 90)                 // rolls sideways a quarter turn, then rests
+    moveMap('lift 1', { pos: [9, 1, 12] }, { pos: [9, 7, 12] }, () => ticks % 360 >= 180)
+    spinMap('log', [0, 0, 0.06])
+    spinMap('cube 1', [0, 0.1, 0])
+    spinMap('cube 2', [0.5, 0, 0], 90)
+    spinMap('cube 3', [0, 0, 0.5], 120)
+    moveMap('lift 2', { pos: [9, 7, 70] }, { pos: [9, 1, 70] }, () => ticks % 360 >= 180)
   } },
-  { name: 'helicopter heights', scene: 8 },
-  { name: 'gecko wall', scene: 9 },
-  { name: 'button gallery', scene: 10, init() {
-    // one lane per kind of button: hold (0), stay (1), toggle (2), timed (3); each opens its door
-    for (let i = 0; i < 4; i++) {
-      let x = 2 + 6 * i
-      moveMap(`door ${i + 1}`, { pos: [x, 2, 12] }, { pos: [x, 6, 12] }, () => signal(i))
-    }
+  { name: 'on the clock', scene: 8, init() {
+    moveMap('gate 1', { pos: [9, 2, 12] }, { pos: [9, 6, 12] }, () => signal(1))
+    moveMap('gate 2', { pos: [9, 2, 30] }, { pos: [9, 6, 30] }, () => signal(2))
+    moveMap('door a', { pos: [9, 2, 48] }, { pos: [9, 6, 48] }, () => signal(3))
+    moveMap('door b', { pos: [9, 2, 56] }, { pos: [9, 6, 56] }, () => !signal(3))
+    moveMap('relay 1', { pos: [9, 2, 66] }, { pos: [9, 6, 66] }, () => signal(5))
+    moveMap('relay 2', { pos: [9, 2, 76] }, { pos: [9, 6, 76] }, () => signal(6))
+    moveMap('relay 3', { pos: [9, 4, 84] }, { pos: [9, 8, 84] }, () => signal(7))
+    moveMap('star door', { pos: [17, 4, 91] }, { pos: [17, 8, 91] }, () => signal(8))
   } },
-  { name: 'switch blocks', scene: 11, init() {
-    onOffMap('red', () => signal(0))                   // red while the switch is on...
-    onOffMap('blue', () => !signal(0))                 // ...blue while it's off
+  { name: 'flip flop', scene: 9, init() {
+    onOffMap('red', () => signal(1))
+    onOffMap('blue', () => !signal(1))
   } },
-  { name: 'turtle trouble', scene: 12, init() {
-    moveMap('door', { pos: [1, 2, 14] }, { pos: [1, 6, 14] }, () => signal(0))   // the far timed button
+  { name: 'shell beach', scene: 10, init() {
+    onOffMap('bridge 1', () => signal(1))
+    onOffMap('bridge 2', () => signal(2))
   } },
-  { name: 'bombs away', scene: 13 },
-  { name: 'spring fling', scene: 14 },
-  { name: 'gem hunt', scene: 15, bonus: 10, init() {
-    // each set of gems opens its door: green (0) the mailbox room, blue (1) the star closet
-    moveMap('green door', { pos: [9, 2, 20] }, { pos: [9, 6, 20] }, () => signal(0))
-    moveMap('blue door', { pos: [2, 2, 20] }, { pos: [2, 6, 20] }, () => signal(1))
+  { name: 'bombs away', scene: 11, init() {
+    moveMap('gate 1', { pos: [8, 2, 46] }, { pos: [8, 6, 46] }, () => signal(1))
   } },
-  { name: 'level 16', scene: 16 },
-  { name: 'level 17', scene: 17 },
-  { name: 'level 18', scene: 18 },
-  { name: 'level 19', scene: 19 },
-  { name: 'level 20', scene: 20, bonus: 25 },
+  { name: 'rotor coast', scene: 12, init() {
+    onOffMap('bridge', () => signal(1))
+  } },
+  { name: 'cliff climber', scene: 13, init() {
+    moveMap('lift 1', { pos: [9, 1, 12] }, { pos: [9, 7, 12] }, () => ticks % 360 >= 180 && signal(1))
+    moveMap('lift 2', { pos: [9, 7, 26] }, { pos: [9, 13, 26] }, () => ticks % 360 >= 180 && signal(2))
+  } },
+  { name: 'spring peaks', scene: 14 },
+  { name: 'gem caves', scene: 15, init() {
+    moveMap('green door', { pos: [10, 2, 14] }, { pos: [10, 6, 14] }, () => signal(0))
+    moveMap('blue door', { pos: [10, 2, 48] }, { pos: [10, 6, 48] }, () => signal(1))
+    moveMap('pink door', { pos: [17, 2, 64] }, { pos: [17, 6, 64] }, () => signal(2))
+  } },
+  { name: 'the long throw', scene: 16 },
+  { name: 'clockwork keep', scene: 17, init() {
+    onOffMap('bridge', () => signal(1))
+    onOffMap('red', () => signal(3))
+    onOffMap('blue', () => !signal(3))
+    moveMap('lift', { pos: [9, 1, 30] }, { pos: [9, 7, 30] }, () => ticks % 360 >= 180)
+    moveMap('relay 1', { pos: [9, 8, 67] }, { pos: [9, 12, 67] }, () => signal(4))
+    moveMap('relay 2', { pos: [9, 8, 75] }, { pos: [9, 12, 75] }, () => signal(5))
+  } },
+  { name: 'shell shock', scene: 18, init() {
+    onOffMap('bridge 1', () => signal(1))
+    onOffMap('bridge 2', () => signal(2))
+    onOffMap('bridge 3', () => signal(3))
+  } },
+  { name: 'demolition', scene: 19 },
+  { name: 'the last mile', scene: 20, ending: 'normal', init() {
+    moveMap('gate 1', { pos: [9, 3, 25] }, { pos: [9, 7, 25] }, () => signal(1))
+    moveMap('gate 2', { pos: [9, 3, 35] }, { pos: [9, 7, 35] }, () => signal(2))
+    moveMap('lift', { pos: [9, 2, 43] }, { pos: [9, 8, 43] }, () => ticks % 360 >= 180 && signal(3))
+  } },
+  { name: 'sky steps', scene: 21, bonus: 5 },
+  { name: 'chicken dash', scene: 22, bonus: 12 },
+  { name: 'hot potato', scene: 23, bonus: 20, init() {
+    moveMap('gate 1', { pos: [9, 2, 34] }, { pos: [9, 6, 34] }, () => signal(1))
+  } },
+  { name: 'rocket rider', scene: 24, bonus: 28 },
+  { name: 'shell slalom', scene: 25, bonus: 36, init() {
+    onOffMap('bridge 1', () => signal(1))
+    onOffMap('bridge 2', () => signal(2))
+    onOffMap('bridge 3', () => signal(3))
+  } },
+  { name: 'rotor ruins', scene: 26, bonus: 45, init() {
+    onOffMap('bridge 1', () => signal(1))
+    onOffMap('bridge 2', () => signal(2))
+    moveMap('door', { pos: [12, 5, 34] }, { pos: [12, 9, 34] }, () => signal(2))
+  } },
+  { name: 'gecko gauntlet', scene: 27, bonus: 55, init() {
+    moveMap('lift 1', { pos: [5, 1, 12] }, { pos: [5, 13, 12] }, () => ticks % 480 >= 240 && signal(1))
+    moveMap('lift 2', { pos: [5, 13, 25] }, { pos: [5, 23, 25] }, () => ticks % 480 >= 240 && signal(2))
+  } },
+  { name: 'spring storm', scene: 28, bonus: 65 },
+  { name: 'gem rush', scene: 29, bonus: 75, init() {
+    moveMap('green door', { pos: [11, 2, 16] }, { pos: [11, 6, 16] }, () => signal(0))
+    moveMap('blue door', { pos: [11, 2, 54] }, { pos: [11, 6, 54] }, () => signal(1))
+  } },
+  { name: 'special delivery', scene: 30, ending: 'special', final: true, init() {
+    onOffMap('bridge', () => signal(2))
+    moveMap('relay', { pos: [10, 6, 53] }, { pos: [10, 10, 53] }, () => signal(1))
+    moveMap('lift', { pos: [10, 5, 61] }, { pos: [10, 15, 61] }, () => ticks % 480 >= 240 && signal(3))
+  } },
 ]
+// <<< levels
 
 // Cameras. A camera setting says where the camera sits, relative to the player:
 //   yaw     the way it looks, in turns (0 looks along +z, 0.25 along +x)
@@ -196,8 +261,15 @@ function showPrompt(text, c) { prompt = { text, c, t: PROMPT_FRAMES } }
 //   show: a named map placement in the hub scene that's only a see-through ghost until then (a bridge)
 //   hide: a named placement that's there until then and gone after (a gate)
 //   spawn: [vox, x, y, z, yaw]: a thing that only appears after (a chicken to cross a gap with)
+// >>> hub events
 const HUB_EVENTS = [
+  {after: 3, hide: "town gate"},
+  {after: 7, show: "beach bridge"},
+  {after: 11, spawn: [3, 80.5, 1, 74.5, 0.5]},
+  {after: 15, hide: "castle gate"},
+  {after: 19, show: "tower stairs"},
 ]
+// <<< hub events
 function applyHubEvents() {
   for (let ev of HUB_EVENTS) {
     let done = beaten(ev.after)
@@ -272,6 +344,7 @@ function beaten(i) { return progress.best[LEVELS[i].scene] != null }
 function levelOpen(i) {
   let lv = LEVELS[i]
   if (!lv) return false
+  if (lv.final) return totalStars() >= TOTAL_STARS && LEVELS.every((l, j) => j == i || beaten(j))   // everything else first
   if (lv.bonus != null) return totalStars() >= lv.bonus
   for (let j = i - 1; j >= 0; j--) if (LEVELS[j].bonus == null) return beaten(j)
   return true                                          // the first level
@@ -279,26 +352,76 @@ function levelOpen(i) {
 
 // What the signposts say. A sign marker's yaw (in the Scene tab) picks its line: yaw 0 says the
 // first, yaw 1 the second, and so on. Words wrap to fit the box.
+// >>> signs
 const SIGN_LINES = [
-  "Welcome! Walk into a door to play its level. Each door needs 3 more stars than the last one.",
-  "Press X to spin. Spin next to something to lift it, then press X again to throw it.",
-  "Throw with no direction to slam it down under you and bounce up. Try it at the top of a jump!",
-  "Chickens peck! Spin into one to grab it. While you hold it you can jump twice, and hold jump to glide.",
-  "A button stays down only while something sits on it. Can you keep this one pressed?",
-  "Throw the key at a lock to open its door. Spin at the lock to take the key back out. One key, two locks...",
-  "The lift only rises while the button is down. Stand on the lift and throw the box onto the button!",
-  "Grab the helicopter with a spin. Hold jump at the top of a jump and its propeller keeps you up!",
-  "Grab a gecko and walk into the wall to climb it. Push toward the wall to go up. Jump to let go.",
-  "A blue button stays down for good once it's pressed.",
-  "A purple button flips on or off each time it's pressed. It glows green while it's on.",
-  "An orange button stays on for a few seconds after it's pressed. Hurry!",
-  "A red button only works while something sits on it.",
-  "Red blocks are solid while the switch is on, blue blocks while it's off. Hit a purple button to flip them.",
-  "Grab a turtle and it hides in its shell. Throw it: it slides, bounces off walls, presses buttons and grabs stars.",
-  "Grab a bomb to light its fuse, then throw it! Blasts break cracked blocks. Rockets blast them too.",
-  "Jump onto the spring and it flings you way up! Carry it, set it down where you need it, and boing.",
-  "Gems come in sets of five. Find a whole set and something opens up! Thrown things grab gems too.",
+  "Welcome to the post office, Zoe! Walk into a door to deliver its package. Beat a level to open the next one.",
+  "Press X to spin. Spin next to something to lift it, then press X again to throw it. Jump with O.",
+  "Hi Zoe! Spin with X right next to the package to pick it up, then carry it to the mailbox at the end.",
+  "Jump with O. With empty paws, spin in mid-air (X) for a little extra lift!",
+  "Touch a flag: if you fall (or your package does), you start again from it.",
+  "Watch out for water! Jump over it.",
+  "A box! Stand on it to reach higher. Press X with no direction to set it down right under you.",
+  "Blue buttons stay down once pressed. Put the box by the ledge, climb up and spin-jump!",
+  "Hold a chicken to double jump, and hold O to glide. You can only carry one thing, so throw the package across first!",
+  "To throw far, jump and throw at the top of your jump.",
+  "A red button works only while something sits on it. Rocks are heavy, but they stay put!",
+  "Blue buttons stay down for good.",
+  "A lock! Throw the key at its keyhole to open the door: walking it in won't work. Spin at a lock to take its key back.",
+  "This lock sits in the wall: it has a keyhole on each side.",
+  "Two locks, two keys. Both doors need both!",
+  "Rockets fly straight until they hit something. Don't touch one... unless you're spinning. Then you can grab it!",
+  "Cracked walls! Grab a rocket and throw it at one.",
+  "Rockets come down this lane. Duck into the side spots!",
+  "Spin right next to the lane as a rocket goes by to grab it.",
+  "Some floors move. Ride them! Wait for the lift to come down, then hop on.",
+  "Walk across the rolling log. Lean against the roll, or it'll tip you off!",
+  "These cubes tip over now and then. Hop across while they rest!",
+  "An orange button stays down for a few seconds, ticking. Hurry through!",
+  "This one's far from its door. Carry the package with you and run!",
+  "Purple buttons flip a door each time they're pressed: this one opens one door and shuts the other.",
+  "A relay! Each button opens the next door for just a moment.",
+  "Purple buttons flip the red and blue blocks. See-through blocks aren't really there!",
+  "Stand somewhere solid before you flip!",
+  "Grab a turtle and it hides in its shell. Throw it: the shell slides, bounces off walls and even skims over water!",
+  "A blue button over there... a sliding shell can press it.",
+  "Knock turtles out with a shell. They come back a little later!",
+  "Pick up a bomb to light it, then throw it! Blasts break cracked blocks... and packages, so keep yours clear.",
+  "No way over that wall. Maybe there's a way under?",
+  "That button's caged. Blow the cage open, then press it.",
+  "A helicopter! Spin to grab it, then hold O past the top of a jump to hover as long as you like.",
+  "Can't hover with the package... jump and throw it over to the island first!",
+  "Hover out to the button on that far island to bring up the bridge.",
+  "A gecko! Hold one and walk into a wall to climb it. Push away to climb down, or jump to let go.",
+  "That button starts the lift. Now go back down for the package!",
+  "Springs! Land on one to fly high. Set it down by the cliff, then bring the package and bounce!",
+  "Bounce across the gap: a spring's high jump goes far too.",
+  "Gems come in sets of five. Find all five of a colour and something opens!",
+  "Sometimes the package has to fly! Jump and throw at the top of your jump to toss it higher and farther.",
+  "Throw it over the wall, then take the long way round on the right.",
+  "A gap and a step up: too much while you carry something. Throw first, then spin-jump!",
+  "The mailbox is fenced in! Throw the package over the fence... and find your own way in.",
+  "Welcome to the keep! That orange button makes a bridge over the lava... for six seconds.",
+  "Red and blue again: flip them to cross.",
+  "Shells skim over lava too! Slide one across to the button on the other side.",
+  "This button only holds for a few seconds. Throw the shell, grab the package, run!",
+  "Time to knock some walls down. Bombs, rockets, and a spring for the way back up.",
+  "Down in the cellar. A spring! Bounce back up through the open roof ahead.",
+  "The last mile! Everything you've learned, one last time. Good luck, Zoe!",
+  "Nearly there!",
+  "Bonus level! Spin, then jump right away for a high jump: it clears three blocks.",
+  "Glide from pad to pad over the lava. Throw the package ahead of you each time!",
+  "Bombs light when you grab them, and you only get four seconds. The walls are far away... run!",
+  "Holding a rocket makes you fast: fast enough to jump a five-block gap!",
+  "Grab a rocket from the launcher behind you and leap!",
+  "Bank shots! Shells bounce off walls. That button's hiding behind a rock: throw at an angle.",
+  "That orange button out there makes the bridge, for eight seconds. Hover over, press, hover back, then run with the package!",
+  "Hover through the window. The button on the far side opens the door for the package.",
+  "A tall climb with geckos patrolling the wall. Climb sideways round them!",
+  "Island to island by spring. Set the spring at the edge, then bounce across carrying the package!",
+  "Five green gems open the first door, five blue the second. They're in tricky places!",
+  "The very last package. It's addressed to you, Zoe! Everything you've got, all at once.",
 ]
+// <<< signs
 
 // game state
 let entities = []      // everything in the current scene, the player first
@@ -464,7 +587,7 @@ class Player extends Entity {
     let best = null, bestD = PICK_RANGE
     for (let e of entities) {
       if (!(e instanceof GameObject) || !e.canPickUp()) continue
-      let d = dist(e.center(), this.center())
+      let d = dist((e.lock ?? e).center(), this.center())   // (a key in a lock: spin at the lock, from either side)
       if (d < bestD) { best = e; bestD = d }
     }
     if (best) {
@@ -595,6 +718,9 @@ class Player extends Entity {
     if (this.grounded && HURTS.includes(t)) return this.hurt()
     if (this.grounded && t == T.BOUNCE) { this.vy = 0.32 * PACE; sfx(S.POWERUP) }
     if (this.y < FALL_OUT_Y) this.hurt()
+    // in the hub a fall takes you back to the last block you stood on, not all the way to the start
+    if (level < 0 && this.grounded && t && !HURTS.includes(t) && !this.groundObj && this.groundMap >= 0)
+      this.start = [flr(this.x) + 0.5, this.y, flr(this.z) + 0.5, this.facing]
   }
 
   // hit by an enemy, lava or a fall: drop what you hold and go back to the level's start
@@ -1693,17 +1819,19 @@ class Door extends Entity {
   }
   draw() {
     if (this.level?.bonus != null) { pal(2, 9); pal(13, 10); pal(14, 7) }   // bonus levels: gold
+    if (this.level?.final) { pal(2, 14); pal(13, 7); pal(14, 10) }           // the final level: pink and white
     if (!this.open) for (let c of [2, 13, 14]) pal(c, 5)   // locked: grey inside
     vox(V.DOOR, this.x, this.y, this.z, 0, this.yaw, 0, 2)
     pal()
   }
   drawHud() {
     if (!this.near || !this.level) return
-    let n = this.index + 1
-    let bonus = this.level.bonus
-    printc((bonus != null ? 'bonus ' : '') + `level ${n}: ${this.level.name}`, 200, bonus != null ? 10 : 7, 0)
-    if (!this.open) return printc(bonus != null ? `needs ${bonus} stars (you have ${totalStars()})`
-      : 'beat the level before it first', 214, 8, 0)
+    let lv = this.level, bonus = lv.bonus
+    let label = lv.final ? 'the final delivery' : bonus != null ? `bonus ${LEVELS.slice(0, this.index + 1).filter(l => l.bonus != null).length}`
+      : `level ${LEVELS.slice(0, this.index + 1).filter(l => l.bonus == null && !l.final).length}`
+    printc(`${label}: ${lv.name}`, 200, lv.final ? 14 : bonus != null ? 10 : 7, 0)
+    if (!this.open) return printc(lv.final ? `needs all ${TOTAL_STARS} stars and every level (you have ${totalStars()})`
+      : bonus != null ? `needs ${bonus} stars (you have ${totalStars()})` : 'beat the level before it first', 214, 8, 0)
     let best = progress.best[this.level.scene]
     let found = (progress.stars[this.level.scene] || []).length
     printc(`stars found ${found}` + (best ? `   best ${best.toFixed(1)}s` : ''), 214, 7, 0)
@@ -2315,7 +2443,7 @@ function _update() {
   if (mode == 'title') return updateTitle()
   if (mode == 'done') return updateDone()
   if (mode == 'story') return updateStory()
-  if (level >= 0) ticks++
+  ticks++                // the level timer (reset on entering a level; the hub counts too, for anything on a beat)
   // copy the list: entities may add things (puffs) while it runs
   let list = entities.slice()
   for (let e of list) e.updateEarly()
@@ -2332,7 +2460,7 @@ function _draw() {
   if (mode == 'story') { drawStory(); return drawFade() }
   bg(12)
   let title = mode == 'title'
-  if (title) cam_orbit([20.5, 2, 20.5], time() * 0.015, -0.1, 30)   // circling the hub
+  if (title) cam_orbit(HUB_CENTER, time() * 0.012, -0.16, 46)   // circling the hub
   else placeCamera()
   outline(0)
   map(solidMaps)

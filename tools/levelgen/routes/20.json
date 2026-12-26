@@ -1,0 +1,9 @@
+[{fetch:'Package'}, [10.5,11.4], {hop:[10.5,11.4], throwAt:26, aim:[0,1]}, {fetch:'Chicken'}, [10.5,11.4], {glide:[8.5,19.5], n:14}, {throw:[1,0]}, {wait:20},
+ {fetch:'Key'}, [13.5,23.3], {throw:[0,1]}, {wait:20}, {fetch:'Package'}, [10.5,27], [12.5,27.5], {drop:1}, [11,29],
+ {fetch:'Box'}, [15.1,31.5], {drop:1}, {hop:[17.5,31.5], spin:18}, [17.5,31.5], {wait:10}, [13,30], {fetch:'Package'}, [10.5,37], [12.5,39], {drop:1}, [10,39],
+ {fetch:'Gecko'}, [13.5,42.5], {to:[13.5,43.5],nojump:1}, {wait:5}, [13.5,48.5], {wait:10}, [13.5,50], {drop:1}, [8,46], {to:[8,42],nojump:1}, {wait:20},
+ {fetch:'Package'}, [10.5,42.3], {until:"ticks%360>70&&ticks%360<140"}, {to:[10.5,44.5],nojump:1}, {until:"ticks%360>=250"}, {to:[10.5,47.5],nojump:1},
+ [8.5,51.5], {drop:1}, [8.5,49], {fetch:'Spring'}, [10.5,56.0], {drop:1}, [10.5,54], {fetch:'Package'}, [10.5,54.6], {bounce:[10.5,56], then:[10.5,60]},
+ [10.5,72.5], {hop:[10.5,72.5], throwAt:26, aim:[0,1]}, {wait:20}, [10.5,72.6], {hop:[10.5,76.5], spin:16}, [10.5,77],
+ {fetch:'Package'}, [10.5,82.4], {hop:[10.5,82.4], throwAt:26, aim:[0,1]}, {wait:40}, {fetch:'Spring'}, [11.5,82.8], {drop:1}, [11.5,80],
+ {bounce:[11.5,82.8], then:[10.5,87]}, {fetch:'Package'}, [10.5,89.8], {wait:60}]
