@@ -38,6 +38,7 @@ const SPIN_RING = 1.0          // how far out the spin's ring of sparkles reache
 const THROW_POP = 0.2 * PACE   // upward speed from slamming a held object down
 const PICK_RANGE = 1.5         // how close (center to center) a spin reaches
 const HURT_FRAMES = 60         // blinking, unhurtable time after a hit
+const HURT_STUN_FRAMES = 20    // the beat after a hit, everything frozen but you scrambling, before you go back
 const FALL_OUT_Y = -3          // below this you (or an object) are lost
 const CHICKEN_SPEED = 0.04
 const HELI_SPEED = 0.04         // a helicopter's patrol speed
@@ -101,9 +102,10 @@ const V = {                    // vox models (also the scene markers' numbers)
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
   SPIN: 13, GRAB: 14, THROW: 15, CLUCK: 16, POOF: 17, STAR: 18, FLAP: 19, DOOR: 20, BLIP: 21,
-  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27, PROPELLER: 28, CLING: 29, SWITCH: 30, TICK: 31, FUSE: 32, CATCH: 33, BOING: 34, GEM: 35,
+  LAUNCH: 22, BOOM: 23, CLICK: 24, BRIDGE: 25, UNLOCK: 26, KEY_OUT: 27, PROPELLER: 28, CLING: 29, SWITCH: 30, TICK: 31, FUSE: 32, CATCH: 33, BOING: 34, GEM: 35, FLAP_JUMP: 36,
 }
 const T = { WATER: 7, LAVA: 10, BOUNCE: 15, CRACKED: 19 }   // tiles with an effect (cracked: blasts break it)
+const WATER_FRAMES = [T.WATER, 20, 21], LAVA_FRAMES = [T.LAVA, 22, 23]   // spare tiles: the animation frames (see _draw)
 const HURTS = [T.WATER, T.LAVA]                  // tiles that send you (or an object) back
 
 // ---------------------------------------------------------------- 3. levels
@@ -482,6 +484,7 @@ class Player extends Entity {
     this.hovering = false          // holding a helicopter and holding jump, past the top of a jump
     this.climb = null              // while climbing a wall (holding a gecko): the wall's outward normal [nx, nz]
     this.hurtTimer = 0
+    this.stunned = false           // in the beat after a hit (see hurt)
     this.start = [x, y, z, yaw]
     // animation only
     this.facing = yaw; this.walk = 0; this.lean = 0
@@ -505,6 +508,7 @@ class Player extends Entity {
   center() { return { x: this.x, y: this.y + this.r, z: this.z } }
 
   update() {
+    if (this.stunned) this.backToStart()                 // (another freeze cut the hit's beat short)
     if (this.hurtTimer > 0) this.hurtTimer--
     if (this.slam > 0) this.slam--
     if (this.climb) {
@@ -553,8 +557,9 @@ class Player extends Entity {
     } else if (this.airJumps < m.airJumps) {             // a double jump (holding a chicken)
       this.airJumps++
       this.vy = JUMP * m.jump * 0.9
-      sfx(S.FLAP)
+      sfx(S.FLAP_JUMP)
       this.sqV += 0.12
+      featherPuff(this.x, this.y, this.z)
     }
   }
 
@@ -724,15 +729,30 @@ class Player extends Entity {
   }
 
   // hit by an enemy, lava or a fall: drop what you hold and go back to the level's start
+  // hit: a beat of stillness (everything frozen but you, legs going at triple speed as if stung, and any
+  // blast and dust), then back to the start, blinking and unhurtable for a while
   hurt() {
-    if (this.hurtTimer > 0 && this.y > FALL_OUT_Y) return
+    if (this.stunned || this.hurtTimer > 0 && this.y > FALL_OUT_Y) return
     if (this.held) { this.held.release(); this.held = null }
     this.climb = null
     sfx(S.HIT)
-    ;[this.x, this.y, this.z, this.facing] = this.start
     this.vx = this.vy = this.vz = 0
     this.spin = 0
     this.hurtTimer = HURT_FRAMES
+    this.stunned = true
+    let i = 0
+    freeze(HURT_STUN_FRAMES, () => {
+      this.walk += 3
+      for (let e of entities) if (e instanceof Blast && e.t < BLAST_FREEZE) e.t++   // (a blast that hurt you keeps flashing)
+      updateBits()
+      if (++i == HURT_STUN_FRAMES) this.backToStart()
+    })
+  }
+  backToStart() {
+    this.stunned = false
+    this.walk = 0
+    ;[this.x, this.y, this.z, this.facing] = this.start
+    this.vx = this.vy = this.vz = 0
     snapCamera()
   }
 
@@ -751,7 +771,7 @@ class Player extends Entity {
   }
   drawBody() {
     drawShadow(this.x, this.y, this.z, 0.8)
-    if (this.hurtTimer > 0 && flr(this.hurtTimer / 4) % 2 == 0) return   // blink
+    if (this.hurtTimer > 0 && !this.stunned && flr(this.hurtTimer / 4) % 2 == 0) return   // blink
     let cy = this.y + this.r                             // the model's pivot is its middle
     if (this.grabbing) {                                 // still turning while it flies onto your head
       let sq = max(0.5, 1 + this.sqY)
@@ -1051,7 +1071,8 @@ class GameObject extends Entity {
     let ax = this.x + dx * 0.6, az = this.z + dz * 0.6  // just ahead
     let wall = tileAt(ax, this.y + 0.3, az) != 0
     let ground = groundBelow(ax, this.y + 0.3, az)
-    if (wall || ground == null || ground < this.y - 0.6) {
+    let harm = ground != null && HURTS.includes(tileAt(ax, ground - 0.1, az))   // (lava or water ahead)
+    if (wall || ground == null || ground < this.y - 0.6 || harm) {
       this.yaw = (this.yaw + 0.5) % 1
       return
     }
@@ -2389,6 +2410,15 @@ function sparkleBurst(x, y, z, n, speed) {
   }
 }
 
+// a puff of feathers from under you (the chicken's double jump): white and grey bits that drift down slowly
+function featherPuff(x, y, z) {
+  for (let i = 0; i < 12; i++) {
+    let [dx, , dz] = dir3(i / 12 + rnd(0.04)), sp = 0.04 + rnd(0.03)
+    bits.push({ x: x + dx * 0.2, y: y + 0.2, z: z + dz * 0.2, vx: dx * sp, vy: -0.01 - rnd(0.03), vz: dz * sp,
+      c: i % 4 == 0 ? 6 : 7, s: 0.1 + rnd(0.07), life: 26 + flr(rnd(14)), g: 0.0015, drag: 0.9 })
+  }
+}
+
 // a ring of n bits puffing out along the floor from radius r round (x, y, z) at about `speed`
 function dustRing(x, y, z, r, n, speed) {
   for (let i = 0; i < n; i++) {
@@ -2459,6 +2489,8 @@ function _update() {
 function _draw() {
   if (mode == 'story') { drawStory(); return drawFade() }
   bg(12)
+  tile_sub(T.WATER, WATER_FRAMES[flr(time() * 4) % 3])   // water ripples and lava bubbles: each cycles through three pictures
+  tile_sub(T.LAVA, LAVA_FRAMES[flr(time() * 3) % 3])
   let title = mode == 'title'
   if (title) cam_orbit(HUB_CENTER, time() * 0.012, -0.16, 46)   // circling the hub
   else placeCamera()

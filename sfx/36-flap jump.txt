@@ -1,0 +1,8 @@
+name flap jump
+speed 2 loop 0 0
+# pitch wave volume effect: a squawk over a whoosh of wings
+40 3 5 0
+46 3 6 1
+30 6 5 0
+26 6 4 0
+22 6 2 5
