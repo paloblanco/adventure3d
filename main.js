@@ -178,6 +178,25 @@ const LEVELS = [
     moveMap('pink door', { pos: [17, 2, 64] }, { pos: [17, 6, 64] }, () => signal(2))
   } },
   { name: 'the long throw', scene: 16 },
+  { name: 'clockwork keep', scene: 17, init() {
+    onOffMap('bridge', () => signal(1))
+    onOffMap('red', () => signal(3))
+    onOffMap('blue', () => !signal(3))
+    moveMap('lift', { pos: [9, 1, 30] }, { pos: [9, 7, 30] }, () => ticks % 360 >= 180)
+    moveMap('relay 1', { pos: [9, 8, 67] }, { pos: [9, 12, 67] }, () => signal(4))
+    moveMap('relay 2', { pos: [9, 8, 75] }, { pos: [9, 12, 75] }, () => signal(5))
+  } },
+  { name: 'shell shock', scene: 18, init() {
+    onOffMap('bridge 1', () => signal(1))
+    onOffMap('bridge 2', () => signal(2))
+    onOffMap('bridge 3', () => signal(3))
+  } },
+  { name: 'demolition', scene: 19 },
+  { name: 'the last mile', scene: 20, ending: 'normal', init() {
+    moveMap('gate 1', { pos: [9, 3, 25] }, { pos: [9, 7, 25] }, () => signal(1))
+    moveMap('gate 2', { pos: [9, 3, 35] }, { pos: [9, 7, 35] }, () => signal(2))
+    moveMap('lift', { pos: [9, 2, 43] }, { pos: [9, 8, 43] }, () => ticks % 360 >= 180 && signal(3))
+  } },
 ]
 // <<< levels
 
@@ -342,6 +361,14 @@ const SIGN_LINES = [
   "Throw it over the wall, then take the long way round on the right.",
   "A gap and a step up: too much while you carry something. Throw first, then spin-jump!",
   "The mailbox is fenced in! Throw the package over the fence... and find your own way in.",
+  "Welcome to the keep! That orange button makes a bridge over the lava... for six seconds.",
+  "Red and blue again: flip them to cross.",
+  "Shells skim over lava too! Slide one across to the button on the other side.",
+  "This button only holds for a few seconds. Throw the shell, grab the package, run!",
+  "Time to knock some walls down. Bombs, rockets, and a spring for the way back up.",
+  "Down in the cellar. A spring! Bounce back up through the open roof ahead.",
+  "The last mile! Everything you've learned, one last time. Good luck, Zoe!",
+  "Nearly there!",
 ]
 // <<< signs
 

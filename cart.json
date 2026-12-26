@@ -223,11 +223,11 @@
       ]
     },
     {
-      "name": "level 17",
+      "name": "clockwork keep",
       "size": [
-        12,
-        8,
-        30
+        24,
+        18,
+        100
       ],
       "origin": [
         0,
@@ -236,11 +236,11 @@
       ]
     },
     {
-      "name": "level 18",
+      "name": "shell shock",
       "size": [
+        26,
         12,
-        8,
-        30
+        96
       ],
       "origin": [
         0,
@@ -249,11 +249,11 @@
       ]
     },
     {
-      "name": "level 19",
+      "name": "demolition",
       "size": [
-        12,
-        8,
-        30
+        24,
+        20,
+        100
       ],
       "origin": [
         0,
@@ -262,11 +262,11 @@
       ]
     },
     {
-      "name": "level 20",
+      "name": "the last mile",
       "size": [
-        12,
-        8,
-        30
+        24,
+        26,
+        120
       ],
       "origin": [
         0,
@@ -527,6 +527,84 @@
         27,
         14,
         104
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bridge",
+      "size": [
+        24,
+        18,
+        100
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "red",
+      "size": [
+        24,
+        18,
+        100
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "blue",
+      "size": [
+        24,
+        18,
+        100
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bridge 1",
+      "size": [
+        26,
+        12,
+        96
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bridge 2",
+      "size": [
+        26,
+        12,
+        96
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bridge 3",
+      "size": [
+        26,
+        12,
+        96
       ],
       "origin": [
         0,
