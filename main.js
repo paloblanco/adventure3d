@@ -197,6 +197,36 @@ const LEVELS = [
     moveMap('gate 2', { pos: [9, 3, 35] }, { pos: [9, 7, 35] }, () => signal(2))
     moveMap('lift', { pos: [9, 2, 43] }, { pos: [9, 8, 43] }, () => ticks % 360 >= 180 && signal(3))
   } },
+  { name: 'sky steps', scene: 21, bonus: 5 },
+  { name: 'chicken dash', scene: 22, bonus: 12 },
+  { name: 'hot potato', scene: 23, bonus: 20, init() {
+    moveMap('gate 1', { pos: [9, 2, 34] }, { pos: [9, 6, 34] }, () => signal(1))
+  } },
+  { name: 'rocket rider', scene: 24, bonus: 28 },
+  { name: 'shell slalom', scene: 25, bonus: 36, init() {
+    onOffMap('bridge 1', () => signal(1))
+    onOffMap('bridge 2', () => signal(2))
+    onOffMap('bridge 3', () => signal(3))
+  } },
+  { name: 'rotor ruins', scene: 26, bonus: 45, init() {
+    onOffMap('bridge 1', () => signal(1))
+    onOffMap('bridge 2', () => signal(2))
+    moveMap('door', { pos: [12, 5, 34] }, { pos: [12, 9, 34] }, () => signal(2))
+  } },
+  { name: 'gecko gauntlet', scene: 27, bonus: 55, init() {
+    moveMap('lift 1', { pos: [9, 1, 12] }, { pos: [9, 13, 12] }, () => ticks % 480 >= 240 && signal(1))
+    moveMap('lift 2', { pos: [9, 13, 25] }, { pos: [9, 23, 25] }, () => ticks % 480 >= 240 && signal(2))
+  } },
+  { name: 'spring storm', scene: 28, bonus: 65 },
+  { name: 'gem rush', scene: 29, bonus: 75, init() {
+    moveMap('green door', { pos: [11, 2, 16] }, { pos: [11, 6, 16] }, () => signal(0))
+    moveMap('blue door', { pos: [11, 2, 54] }, { pos: [11, 6, 54] }, () => signal(1))
+  } },
+  { name: 'special delivery', scene: 30, ending: 'special', final: true, init() {
+    onOffMap('bridge', () => signal(2))
+    moveMap('relay', { pos: [10, 6, 53] }, { pos: [10, 10, 53] }, () => signal(1))
+    moveMap('lift', { pos: [10, 5, 61] }, { pos: [10, 15, 61] }, () => ticks % 480 >= 240 && signal(3))
+  } },
 ]
 // <<< levels
 
@@ -306,6 +336,7 @@ function beaten(i) { return progress.best[LEVELS[i].scene] != null }
 function levelOpen(i) {
   let lv = LEVELS[i]
   if (!lv) return false
+  if (lv.final) return totalStars() >= TOTAL_STARS && LEVELS.every((l, j) => j == i || beaten(j))   // everything else first
   if (lv.bonus != null) return totalStars() >= lv.bonus
   for (let j = i - 1; j >= 0; j--) if (LEVELS[j].bonus == null) return beaten(j)
   return true                                          // the first level
@@ -369,6 +400,18 @@ const SIGN_LINES = [
   "Down in the cellar. A spring! Bounce back up through the open roof ahead.",
   "The last mile! Everything you've learned, one last time. Good luck, Zoe!",
   "Nearly there!",
+  "Bonus level! Spin, then jump right away for a high jump: it clears three blocks.",
+  "Glide from pad to pad over the lava. Throw the package ahead of you each time!",
+  "Bombs light when you grab them, and you only get four seconds. The walls are far away... run!",
+  "Holding a rocket makes you fast: fast enough to jump a five-block gap!",
+  "Grab a rocket from the launcher behind you and leap!",
+  "Bank shots! Shells bounce off walls. That button's hiding behind a rock: throw at an angle.",
+  "That orange button out there makes the bridge, for eight seconds. Hover over, press, hover back, then run with the package!",
+  "Hover through the window. The button on the far side opens the door for the package.",
+  "A tall climb with geckos patrolling the wall. Climb sideways round them!",
+  "Island to island by spring. Set the spring at the edge, then bounce across carrying the package!",
+  "Five green gems open the first door, five blue the second. They're in tricky places!",
+  "The very last package. It's addressed to you, Zoe! Everything you've got, all at once.",
 ]
 // <<< signs
 

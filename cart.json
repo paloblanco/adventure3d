@@ -366,11 +366,11 @@
       ]
     },
     {
-      "name": "unused",
+      "name": "sky steps",
       "size": [
-        1,
-        1,
-        1
+        22,
+        22,
+        84
       ],
       "origin": [
         0,
@@ -379,11 +379,11 @@
       ]
     },
     {
-      "name": "unused",
+      "name": "chicken dash",
       "size": [
-        1,
-        1,
-        1
+        24,
+        16,
+        96
       ],
       "origin": [
         0,
@@ -392,11 +392,11 @@
       ]
     },
     {
-      "name": "unused",
+      "name": "hot potato",
       "size": [
-        1,
-        1,
-        1
+        24,
+        12,
+        92
       ],
       "origin": [
         0,
@@ -405,11 +405,11 @@
       ]
     },
     {
-      "name": "unused",
+      "name": "rocket rider",
       "size": [
-        1,
-        1,
-        1
+        24,
+        12,
+        96
       ],
       "origin": [
         0,
@@ -418,11 +418,11 @@
       ]
     },
     {
-      "name": "unused",
+      "name": "shell slalom",
       "size": [
-        1,
-        1,
-        1
+        22,
+        12,
+        92
       ],
       "origin": [
         0,
@@ -431,11 +431,11 @@
       ]
     },
     {
-      "name": "unused",
+      "name": "rotor ruins",
       "size": [
-        1,
-        1,
-        1
+        26,
+        18,
+        90
       ],
       "origin": [
         0,
@@ -444,11 +444,11 @@
       ]
     },
     {
-      "name": "unused",
+      "name": "gecko gauntlet",
       "size": [
-        1,
-        1,
-        1
+        22,
+        30,
+        60
       ],
       "origin": [
         0,
@@ -457,11 +457,11 @@
       ]
     },
     {
-      "name": "unused",
+      "name": "spring storm",
       "size": [
-        1,
-        1,
-        1
+        24,
+        28,
+        84
       ],
       "origin": [
         0,
@@ -470,11 +470,11 @@
       ]
     },
     {
-      "name": "unused",
+      "name": "gem rush",
       "size": [
-        1,
-        1,
-        1
+        26,
+        16,
+        90
       ],
       "origin": [
         0,
@@ -483,11 +483,11 @@
       ]
     },
     {
-      "name": "unused",
+      "name": "special delivery",
       "size": [
-        1,
-        1,
-        1
+        26,
+        30,
+        128
       ],
       "origin": [
         0,
@@ -605,6 +605,84 @@
         26,
         12,
         96
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bridge 1",
+      "size": [
+        22,
+        12,
+        92
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bridge 2",
+      "size": [
+        22,
+        12,
+        92
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bridge 3",
+      "size": [
+        22,
+        12,
+        92
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bridge 1",
+      "size": [
+        26,
+        18,
+        90
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bridge 2",
+      "size": [
+        26,
+        18,
+        90
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bridge",
+      "size": [
+        26,
+        30,
+        128
       ],
       "origin": [
         0,
