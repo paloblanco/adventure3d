@@ -4,9 +4,9 @@
     {
       "name": "hub",
       "size": [
-        41,
-        5,
-        41
+        96,
+        22,
+        96
       ],
       "origin": [
         0,
@@ -340,10 +340,10 @@
       ]
     },
     {
-      "name": "red",
+      "name": "town gate",
       "size": [
+        96,
         22,
-        12,
         96
       ],
       "origin": [
@@ -353,10 +353,10 @@
       ]
     },
     {
-      "name": "blue",
+      "name": "beach bridge",
       "size": [
+        96,
         22,
-        12,
         96
       ],
       "origin": [
@@ -488,6 +488,58 @@
         26,
         30,
         128
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "castle gate",
+      "size": [
+        96,
+        22,
+        96
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "tower stairs",
+      "size": [
+        96,
+        22,
+        96
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "red",
+      "size": [
+        22,
+        12,
+        96
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "blue",
+      "size": [
+        22,
+        12,
+        96
       ],
       "origin": [
         0,

@@ -1,4 +1,4 @@
-# map 52 "bridge": 26 x 30 x 128 blocks
+# map 56 "bridge": 26 x 30 x 128 blocks
 legend
 m 9 metal
 y0

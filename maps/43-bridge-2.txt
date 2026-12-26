@@ -1,4 +1,4 @@
-# map 39 "bridge 2": 24 x 12 x 92 blocks
+# map 43 "bridge 2": 24 x 12 x 92 blocks
 legend
 w 5 wood
 y0

@@ -112,6 +112,7 @@ const HURTS = [T.WATER, T.LAVA]                  // tiles that send you (or an o
 // A level opens once the level before it (skipping bonus levels) is beaten. A bonus level has
 // `bonus: n`: it opens once you have n stars, and nothing waits on it.
 const HUB_SCENE = 0
+const HUB_CENTER = [48, 4, 44]   // what the title screen circles
 // >>> levels
 const LEVELS = [
   { name: 'first delivery', scene: 1 },
@@ -260,8 +261,15 @@ function showPrompt(text, c) { prompt = { text, c, t: PROMPT_FRAMES } }
 //   show: a named map placement in the hub scene that's only a see-through ghost until then (a bridge)
 //   hide: a named placement that's there until then and gone after (a gate)
 //   spawn: [vox, x, y, z, yaw]: a thing that only appears after (a chicken to cross a gap with)
+// >>> hub events
 const HUB_EVENTS = [
+  {after: 3, hide: "town gate"},
+  {after: 7, show: "beach bridge"},
+  {after: 11, spawn: [3, 80.5, 1, 74.5, 0.5]},
+  {after: 15, hide: "castle gate"},
+  {after: 19, show: "tower stairs"},
 ]
+// <<< hub events
 function applyHubEvents() {
   for (let ev of HUB_EVENTS) {
     let done = beaten(ev.after)
@@ -346,8 +354,8 @@ function levelOpen(i) {
 // first, yaw 1 the second, and so on. Words wrap to fit the box.
 // >>> signs
 const SIGN_LINES = [
-  "Welcome to the post office hills! Walk into a door to deliver its package. Beat a level to open the next one.",
-  "Press X to spin. Spin next to something to lift it, then press X again to throw it.",
+  "Welcome to the post office, Zoe! Walk into a door to deliver its package. Beat a level to open the next one.",
+  "Press X to spin. Spin next to something to lift it, then press X again to throw it. Jump with O.",
   "Hi Zoe! Spin with X right next to the package to pick it up, then carry it to the mailbox at the end.",
   "Jump with O. With empty paws, spin in mid-air (X) for a little extra lift!",
   "Touch a flag: if you fall (or your package does), you start again from it.",
@@ -710,6 +718,9 @@ class Player extends Entity {
     if (this.grounded && HURTS.includes(t)) return this.hurt()
     if (this.grounded && t == T.BOUNCE) { this.vy = 0.32 * PACE; sfx(S.POWERUP) }
     if (this.y < FALL_OUT_Y) this.hurt()
+    // in the hub a fall takes you back to the last block you stood on, not all the way to the start
+    if (level < 0 && this.grounded && t && !HURTS.includes(t) && !this.groundObj && this.groundMap >= 0)
+      this.start = [flr(this.x) + 0.5, this.y, flr(this.z) + 0.5, this.facing]
   }
 
   // hit by an enemy, lava or a fall: drop what you hold and go back to the level's start
@@ -1808,17 +1819,19 @@ class Door extends Entity {
   }
   draw() {
     if (this.level?.bonus != null) { pal(2, 9); pal(13, 10); pal(14, 7) }   // bonus levels: gold
+    if (this.level?.final) { pal(2, 14); pal(13, 7); pal(14, 10) }           // the final level: pink and white
     if (!this.open) for (let c of [2, 13, 14]) pal(c, 5)   // locked: grey inside
     vox(V.DOOR, this.x, this.y, this.z, 0, this.yaw, 0, 2)
     pal()
   }
   drawHud() {
     if (!this.near || !this.level) return
-    let n = this.index + 1
-    let bonus = this.level.bonus
-    printc((bonus != null ? 'bonus ' : '') + `level ${n}: ${this.level.name}`, 200, bonus != null ? 10 : 7, 0)
-    if (!this.open) return printc(bonus != null ? `needs ${bonus} stars (you have ${totalStars()})`
-      : 'beat the level before it first', 214, 8, 0)
+    let lv = this.level, bonus = lv.bonus
+    let label = lv.final ? 'the final delivery' : bonus != null ? `bonus ${LEVELS.slice(0, this.index + 1).filter(l => l.bonus != null).length}`
+      : `level ${LEVELS.slice(0, this.index + 1).filter(l => l.bonus == null && !l.final).length}`
+    printc(`${label}: ${lv.name}`, 200, lv.final ? 14 : bonus != null ? 10 : 7, 0)
+    if (!this.open) return printc(lv.final ? `needs all ${TOTAL_STARS} stars and every level (you have ${totalStars()})`
+      : bonus != null ? `needs ${bonus} stars (you have ${totalStars()})` : 'beat the level before it first', 214, 8, 0)
     let best = progress.best[this.level.scene]
     let found = (progress.stars[this.level.scene] || []).length
     printc(`stars found ${found}` + (best ? `   best ${best.toFixed(1)}s` : ''), 214, 7, 0)
@@ -2430,7 +2443,7 @@ function _update() {
   if (mode == 'title') return updateTitle()
   if (mode == 'done') return updateDone()
   if (mode == 'story') return updateStory()
-  if (level >= 0) ticks++
+  ticks++                // the level timer (reset on entering a level; the hub counts too, for anything on a beat)
   // copy the list: entities may add things (puffs) while it runs
   let list = entities.slice()
   for (let e of list) e.updateEarly()
@@ -2447,7 +2460,7 @@ function _draw() {
   if (mode == 'story') { drawStory(); return drawFade() }
   bg(12)
   let title = mode == 'title'
-  if (title) cam_orbit([20.5, 2, 20.5], time() * 0.015, -0.1, 30)   // circling the hub
+  if (title) cam_orbit(HUB_CENTER, time() * 0.012, -0.16, 46)   // circling the hub
   else placeCamera()
   outline(0)
   map(solidMaps)
