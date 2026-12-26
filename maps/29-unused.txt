@@ -1,0 +1,5 @@
+# map 29 "unused": 1 x 1 x 1 blocks
+legend
+s 3 stone
+y0
+s

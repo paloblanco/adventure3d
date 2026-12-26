@@ -153,6 +153,20 @@ const LEVELS = [
     moveMap('relay 3', { pos: [9, 4, 84] }, { pos: [9, 8, 84] }, () => signal(7))
     moveMap('star door', { pos: [17, 4, 91] }, { pos: [17, 8, 91] }, () => signal(8))
   } },
+  { name: 'flip flop', scene: 9, init() {
+    onOffMap('red', () => signal(1))
+    onOffMap('blue', () => !signal(1))
+  } },
+  { name: 'shell beach', scene: 10, init() {
+    onOffMap('bridge 1', () => signal(1))
+    onOffMap('bridge 2', () => signal(2))
+  } },
+  { name: 'bombs away', scene: 11, init() {
+    moveMap('gate 1', { pos: [8, 2, 46] }, { pos: [8, 6, 46] }, () => signal(1))
+  } },
+  { name: 'rotor coast', scene: 12, init() {
+    onOffMap('bridge', () => signal(1))
+  } },
 ]
 // <<< levels
 
@@ -297,6 +311,17 @@ const SIGN_LINES = [
   "This one's far from its door. Carry the package with you and run!",
   "Purple buttons flip a door each time they're pressed: this one opens one door and shuts the other.",
   "A relay! Each button opens the next door for just a moment.",
+  "Purple buttons flip the red and blue blocks. See-through blocks aren't really there!",
+  "Stand somewhere solid before you flip!",
+  "Grab a turtle and it hides in its shell. Throw it: the shell slides, bounces off walls and even skims over water!",
+  "A blue button over there... a sliding shell can press it.",
+  "Knock turtles out with a shell. They come back a little later!",
+  "Pick up a bomb to light it, then throw it! Blasts break cracked blocks... and packages, so keep yours clear.",
+  "No way over that wall. Maybe there's a way under?",
+  "That button's caged. Blow the cage open, then press it.",
+  "A helicopter! Spin to grab it, then hold O past the top of a jump to hover as long as you like.",
+  "Can't hover with the package... jump and throw it over to the island first!",
+  "Hover out to the button on that far island to bring up the bridge.",
 ]
 // <<< signs
 

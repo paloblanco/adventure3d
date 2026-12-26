@@ -119,11 +119,11 @@
       ]
     },
     {
-      "name": "gecko wall",
+      "name": "flip flop",
       "size": [
-        16,
-        16,
-        24
+        22,
+        12,
+        96
       ],
       "origin": [
         0,
@@ -132,11 +132,11 @@
       ]
     },
     {
-      "name": "button gallery",
+      "name": "shell beach",
       "size": [
-        25,
-        8,
-        20
+        24,
+        12,
+        92
       ],
       "origin": [
         0,
@@ -145,11 +145,11 @@
       ]
     },
     {
-      "name": "switch blocks",
+      "name": "bombs away",
       "size": [
-        16,
-        10,
-        40
+        22,
+        14,
+        92
       ],
       "origin": [
         0,
@@ -158,11 +158,11 @@
       ]
     },
     {
-      "name": "turtle trouble",
+      "name": "rotor coast",
       "size": [
-        20,
-        8,
-        24
+        27,
+        14,
+        104
       ],
       "origin": [
         0,
@@ -340,11 +340,11 @@
       ]
     },
     {
-      "name": "red blocks",
+      "name": "red",
       "size": [
-        16,
-        10,
-        40
+        22,
+        12,
+        96
       ],
       "origin": [
         0,
@@ -353,11 +353,180 @@
       ]
     },
     {
-      "name": "blue blocks",
+      "name": "blue",
       "size": [
-        16,
-        10,
-        40
+        22,
+        12,
+        96
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "unused",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "unused",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "unused",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "unused",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "unused",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "unused",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "unused",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "unused",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "unused",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "unused",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bridge 1",
+      "size": [
+        24,
+        12,
+        92
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bridge 2",
+      "size": [
+        24,
+        12,
+        92
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bridge",
+      "size": [
+        27,
+        14,
+        104
       ],
       "origin": [
         0,
