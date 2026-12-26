@@ -215,8 +215,8 @@ const LEVELS = [
     moveMap('door', { pos: [12, 5, 34] }, { pos: [12, 9, 34] }, () => signal(2))
   } },
   { name: 'gecko gauntlet', scene: 27, bonus: 55, init() {
-    moveMap('lift 1', { pos: [9, 1, 12] }, { pos: [9, 13, 12] }, () => ticks % 480 >= 240 && signal(1))
-    moveMap('lift 2', { pos: [9, 13, 25] }, { pos: [9, 23, 25] }, () => ticks % 480 >= 240 && signal(2))
+    moveMap('lift 1', { pos: [5, 1, 12] }, { pos: [5, 13, 12] }, () => ticks % 480 >= 240 && signal(1))
+    moveMap('lift 2', { pos: [5, 13, 25] }, { pos: [5, 23, 25] }, () => ticks % 480 >= 240 && signal(2))
   } },
   { name: 'spring storm', scene: 28, bonus: 65 },
   { name: 'gem rush', scene: 29, bonus: 75, init() {
