@@ -15,24 +15,11 @@
       ]
     },
     {
-      "name": "first steps",
+      "name": "first delivery",
       "size": [
-        12,
-        10,
-        44
-      ],
-      "origin": [
-        0,
-        0,
-        0
-      ]
-    },
-    {
-      "name": "chicken coop",
-      "size": [
+        20,
         14,
-        10,
-        46
+        98
       ],
       "origin": [
         0,
@@ -41,11 +28,11 @@
       ]
     },
     {
-      "name": "spiral tower",
+      "name": "box steps",
       "size": [
-        28,
-        28,
-        32
+        20,
+        14,
+        80
       ],
       "origin": [
         0,
@@ -54,11 +41,24 @@
       ]
     },
     {
-      "name": "level 4",
+      "name": "chicken run",
       "size": [
-        12,
-        8,
-        30
+        22,
+        18,
+        84
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "button up",
+      "size": [
+        22,
+        14,
+        92
       ],
       "origin": [
         0,

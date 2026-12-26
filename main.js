@@ -112,59 +112,23 @@ const HURTS = [T.WATER, T.LAVA]                  // tiles that send you (or an o
 // A level opens once the level before it (skipping bonus levels) is beaten. A bonus level has
 // `bonus: n`: it opens once you have n stars, and nothing waits on it.
 const HUB_SCENE = 0
+// >>> levels
 const LEVELS = [
-  { name: 'first steps', scene: 1 },
-  { name: 'chicken coop', scene: 2 },
-  { name: 'spiral tower', scene: 3, init() {
-    cameraDefault({ yaw: 0.125 })                                  // at an angle, for a change
-    cameraZone([2, 0, 7], [26, 40, 31], { around: [14, 18], dist: 3.5, height: 3.5, ahead: 2 })   // circling the tower
+  { name: 'first delivery', scene: 1 },
+  { name: 'box steps', scene: 2, init() {
+    moveMap('gate 1', { pos: [7, 2, 12], angle: [0, 0, 0] }, { pos: [7, 6, 12], angle: [0, 0, 0] }, () => signal(1))
+    moveMap('gate 2', { pos: [7, 6, 34], angle: [0, 0, 0] }, { pos: [7, 10, 34], angle: [0, 0, 0] }, () => signal(2))
   } },
-  { name: 'rocket range', scene: 4 },
-  { name: 'drawbridge', scene: 5, init() {
-    // the scene places "bridge" raised; button 0 lowers it
-    moveMap('bridge', { angle: [-0.25, 0, 0] }, { angle: [0, 0, 0] }, () => signal(0))
+  { name: 'chicken run', scene: 3 },
+  { name: 'button up', scene: 4, init() {
+    moveMap('gate 1', { pos: [8, 2, 12], angle: [0, 0, 0] }, { pos: [8, 6, 12], angle: [0, 0, 0] }, () => signal(1))
+    moveMap('gate 2', { pos: [8, 2, 22], angle: [0, 0, 0] }, { pos: [8, 6, 22], angle: [0, 0, 0] }, () => signal(2))
+    moveMap('closet', { pos: [16, 2, 15], angle: [0, 0, 0] }, { pos: [16, 6, 15], angle: [0, 0, 0] }, () => signal(3))
+    moveMap('gate 3', { pos: [8, 4, 42], angle: [0, 0, 0] }, { pos: [8, 8, 42], angle: [0, 0, 0] }, () => signal(4))
+    moveMap('gate 4', { pos: [8, 4, 61], angle: [0, 0, 0] }, { pos: [8, 8, 61], angle: [0, 0, 0] }, () => signal(5))
   } },
-  { name: 'locks', scene: 6, init() {
-    // each door slides up 4 while its lock holds the key (lock 0: the coin door, lock 1: the star door)
-    moveMap('coin door', { pos: [10, 2, 17] }, { pos: [10, 6, 17] }, () => signal(0))
-    moveMap('star door', { pos: [2, 2, 17] }, { pos: [2, 6, 17] }, () => signal(1))
-  } },
-  { name: 'moving parts', scene: 7, init() {
-    moveMap('lift', { pos: [6, 2, 9] }, { pos: [6, 6, 9] }, () => signal(0))   // up to the ledge while button 0 is down
-    spinMap('log', [0, 0, 0.05])                       // rolls slowly along its length
-    spinMap('cube 1', [0, 0.1, 0])                     // turns flat, like a turntable
-    spinMap('cube 2', [0.5, 0, 0], 90)                 // tips forward a quarter turn, then rests 1.5 s
-    spinMap('cube 3', [0, 0, 0.5], 90)                 // rolls sideways a quarter turn, then rests
-  } },
-  { name: 'helicopter heights', scene: 8 },
-  { name: 'gecko wall', scene: 9 },
-  { name: 'button gallery', scene: 10, init() {
-    // one lane per kind of button: hold (0), stay (1), toggle (2), timed (3); each opens its door
-    for (let i = 0; i < 4; i++) {
-      let x = 2 + 6 * i
-      moveMap(`door ${i + 1}`, { pos: [x, 2, 12] }, { pos: [x, 6, 12] }, () => signal(i))
-    }
-  } },
-  { name: 'switch blocks', scene: 11, init() {
-    onOffMap('red', () => signal(0))                   // red while the switch is on...
-    onOffMap('blue', () => !signal(0))                 // ...blue while it's off
-  } },
-  { name: 'turtle trouble', scene: 12, init() {
-    moveMap('door', { pos: [1, 2, 14] }, { pos: [1, 6, 14] }, () => signal(0))   // the far timed button
-  } },
-  { name: 'bombs away', scene: 13 },
-  { name: 'spring fling', scene: 14 },
-  { name: 'gem hunt', scene: 15, bonus: 10, init() {
-    // each set of gems opens its door: green (0) the mailbox room, blue (1) the star closet
-    moveMap('green door', { pos: [9, 2, 20] }, { pos: [9, 6, 20] }, () => signal(0))
-    moveMap('blue door', { pos: [2, 2, 20] }, { pos: [2, 6, 20] }, () => signal(1))
-  } },
-  { name: 'level 16', scene: 16 },
-  { name: 'level 17', scene: 17 },
-  { name: 'level 18', scene: 18 },
-  { name: 'level 19', scene: 19 },
-  { name: 'level 20', scene: 20, bonus: 25 },
 ]
+// <<< levels
 
 // Cameras. A camera setting says where the camera sits, relative to the player:
 //   yaw     the way it looks, in turns (0 looks along +z, 0.25 along +x)
@@ -279,26 +243,22 @@ function levelOpen(i) {
 
 // What the signposts say. A sign marker's yaw (in the Scene tab) picks its line: yaw 0 says the
 // first, yaw 1 the second, and so on. Words wrap to fit the box.
+// >>> signs
 const SIGN_LINES = [
-  "Welcome! Walk into a door to play its level. Each door needs 3 more stars than the last one.",
+  "Welcome to the post office hills! Walk into a door to deliver its package. Beat a level to open the next one.",
   "Press X to spin. Spin next to something to lift it, then press X again to throw it.",
-  "Throw with no direction to slam it down under you and bounce up. Try it at the top of a jump!",
-  "Chickens peck! Spin into one to grab it. While you hold it you can jump twice, and hold jump to glide.",
-  "A button stays down only while something sits on it. Can you keep this one pressed?",
-  "Throw the key at a lock to open its door. Spin at the lock to take the key back out. One key, two locks...",
-  "The lift only rises while the button is down. Stand on the lift and throw the box onto the button!",
-  "Grab the helicopter with a spin. Hold jump at the top of a jump and its propeller keeps you up!",
-  "Grab a gecko and walk into the wall to climb it. Push toward the wall to go up. Jump to let go.",
-  "A blue button stays down for good once it's pressed.",
-  "A purple button flips on or off each time it's pressed. It glows green while it's on.",
-  "An orange button stays on for a few seconds after it's pressed. Hurry!",
-  "A red button only works while something sits on it.",
-  "Red blocks are solid while the switch is on, blue blocks while it's off. Hit a purple button to flip them.",
-  "Grab a turtle and it hides in its shell. Throw it: it slides, bounces off walls, presses buttons and grabs stars.",
-  "Grab a bomb to light its fuse, then throw it! Blasts break cracked blocks. Rockets blast them too.",
-  "Jump onto the spring and it flings you way up! Carry it, set it down where you need it, and boing.",
-  "Gems come in sets of five. Find a whole set and something opens up! Thrown things grab gems too.",
+  "Hi Zoe! Spin with X right next to the package to pick it up, then carry it to the mailbox at the end.",
+  "Jump with O. With empty paws, spin in mid-air (X) for a little extra lift!",
+  "Touch a flag: if you fall (or your package does), you start again from it.",
+  "Watch out for water! Jump over it.",
+  "A box! Stand on it to reach higher. Press X with no direction to set it down right under you.",
+  "Blue buttons stay down once pressed. Put the box by the ledge, climb up and spin-jump!",
+  "Hold a chicken to double jump, and hold O to glide. You can only carry one thing, so throw the package across first!",
+  "To throw far, jump and throw at the top of your jump.",
+  "A red button works only while something sits on it. Rocks are heavy, but they stay put!",
+  "Blue buttons stay down for good.",
 ]
+// <<< signs
 
 // game state
 let entities = []      // everything in the current scene, the player first
