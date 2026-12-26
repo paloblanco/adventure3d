@@ -77,6 +77,9 @@ const LAUNCH_EVERY = 180       // frames between a launcher's rockets
 const LAUNCH_RANGE = 18        // launchers only fire with you this close
 const PAD_H = 1.25 / 8          // the package spawn pad's height (one voxel of its model, drawn at 1.25)
 const GEM_COLORS = [[11, 3], [12, 1], [14, 2], [10, 9]]   // gem sets by id (0 green, 1 blue, 2 pink, 3 yellow): body, shade
+const RESPAWN_FRAMES = 3 * 60  // a knocked-out (or lost) enemy comes back at its marker after this long
+const CHECKPOINT_REACH = 1.0   // touch a checkpoint flag this close to make it yours (or your package's)
+const TOTAL_STARS = 107        // every star in the game: 3 in each of the 29 levels before the last, 20 in the hub
 const PROMPT_FRAMES = 60       // how long a prompt like "2 of 5" stays up
 const MAILBOX_SCALE = 1.5      // the mailbox's size (its model is 8 voxels: 1.5 blocks tall)
 const MAILBOX_REACH = 1.2      // the package this close to the mailbox (across the ground, and no higher than just over it) goes in; you this close finish the level
@@ -93,7 +96,7 @@ const V = {                    // vox models (also the scene markers' numbers)
   GECKO: 20, GECKO_B: 21, GECKO_FLOOR: 22, GECKO_FLOOR_B: 23,   // on a wall (crawl frames a, b), and lying flat
   BUTTON_STAY: 24, BUTTON_TOGGLE: 25, BUTTON_TIMED: 26, TURTLE: 27, TURTLE_B: 28, SHELL: 29, BOMB: 30, BOMB_B: 31,
   HERO_CARRY: 32, HERO_CARRY_A: 33, HERO_CARRY_B: 34,   // the dog with its arms up (standing, steps a, b)
-  HERO_THROW_DOWN: 35, SPRING: 36, MAILBOX_FLAG: 37, PACKAGE_SPAWN: 38, PACKAGE: 39, GEM: 40,
+  HERO_THROW_DOWN: 35, SPRING: 36, MAILBOX_FLAG: 37, PACKAGE_SPAWN: 38, PACKAGE: 39, GEM: 40, CHECKPOINT: 41, CHECKPOINT_ON: 42, MASTER: 43,
 }
 const S = {                    // sounds (8-12 are the song)
   JUMP: 0, COIN: 1, HIT: 2, STEP: 3, START: 4, WIN: 5, LOSE: 6, POWERUP: 7,
@@ -189,6 +192,80 @@ const CAM_DEFAULT = { yaw: 0, height: 4, dist: 4, ahead: 3 }
 // shows `text` in colour c in the middle of the screen for PROMPT_FRAMES (e.g. "2 of 5")
 function showPrompt(text, c) { prompt = { text, c, t: PROMPT_FRAMES } }
 
+// The hub changes as levels are beaten. Each event waits for level `after` (an index into LEVELS):
+//   show: a named map placement in the hub scene that's only a see-through ghost until then (a bridge)
+//   hide: a named placement that's there until then and gone after (a gate)
+//   spawn: [vox, x, y, z, yaw]: a thing that only appears after (a chicken to cross a gap with)
+const HUB_EVENTS = [
+]
+function applyHubEvents() {
+  for (let ev of HUB_EVENTS) {
+    let done = beaten(ev.after)
+    if (ev.show && !done) { let m = namedMap(ev.show); ghostMaps.add(m) }
+    if (ev.hide && done) hiddenMaps.add(namedMap(ev.hide))
+    if (ev.spawn && done) {
+      let [v, x, y, z, yaw] = ev.spawn, e = spawn(v, x, y, z, yaw ?? 0)
+      e.marker = { v, x, y, z, yaw: yaw ?? 0 }
+      entities.push(e)
+    }
+  }
+  solidMaps = levelMaps.filter(m => !ghostMaps.has(m) && !hiddenMaps.has(m))
+  if (newPaths) { showPrompt('a new path opened!', 10); newPaths = false }
+}
+
+// The intro and the endings: pages of text under a little scene (`show`: what stands on the stage).
+// A page's text can be a function (for numbers that change).
+const INTRO = [
+  { show: ['dog'], text: "This is Zoe. Zoe is a delivery dog!" },
+  { show: ['master', 'dog'], text: "Zoe's master runs the little post office at the edge of town, and lately the packages have been piling up." },
+  { show: ['dog', 'package'], text: "Some of these mailboxes are in very strange places. Only a very good dog can reach them all." },
+  { show: ['dog', 'package'], text: "Spin with X to pick things up, and press X again to throw them. Jump with O. Spin in mid-air for a little lift!" },
+  { show: ['package', 'mailbox'], text: "In every level, get the package into the mailbox, then touch the mailbox yourself. Stars are hidden everywhere, too!" },
+  { show: ['master', 'dog'], text: "Good luck, Zoe!" },
+]
+const NORMAL_ENDING = [
+  { show: ['package', 'mailbox'], text: "The last package of the day drops into its mailbox. Every letter in town has been delivered!" },
+  { show: ['master', 'dog'], text: "Zoe's master hangs up the empty mail bag. \"Good girl, Zoe. I couldn't have done it without you.\"" },
+  { show: ['dog'], text: () => `But there are still gold doors in the hills, and stars to find (${totalStars()} of ${TOTAL_STARS}). Zoe's ears perk up...` },
+  { show: ['dog'], text: "Find every star and beat every level, and the very last door will open. THE END (for now)" },
+]
+const SPECIAL_ENDING = [
+  { show: ['package'], text: "The very last package. Zoe sniffs the label... it's addressed to her!" },
+  { show: ['master', 'dog', 'package'], text: "Inside: a shiny new collar, and a note. \"To the best delivery dog in the whole world. Love, your master.\"" },
+  { show: ['master', 'dog'], text: () => `Every star found, every package delivered. You did it! Total best times: ${totalBest().toFixed(1)} seconds.` },
+  { show: ['dog'], text: "Thank you for playing Delivery Dog!   THE END" },
+]
+const CAM_STORY_YAW = 0.5, CAM_STORY_PITCH = 0.04
+function showStory(pages, then) { story = { pages, page: 0, t: 0, then }; mode = 'story'; menuitem(1); menuitem(2) }
+function storyText() { let t = story.pages[story.page].text; return typeof t == 'function' ? t() : t }
+function updateStory() {
+  story.t++
+  if (!(btnp(4) || btnp(5))) return
+  let text = storyText()
+  if (story.t < text.length) { story.t = text.length; return }   // first press: show the whole page
+  sfx(S.BLIP)
+  if (story.page + 1 < story.pages.length) { story.page++; story.t = 0; return }
+  let then = story.then
+  changeScene(() => { story = null; then() })
+}
+function drawStory() {
+  bg(12)
+  cam_orbit([0, 0.45, 0], CAM_STORY_YAW + 0.04 * sin(time() / 4), CAM_STORY_PITCH, 3.4)
+  let show = story.pages[story.page].show, n = show.length
+  show.forEach((what, i) => {
+    let x = (i - (n - 1) / 2) * 1.6, bob = 0.05 * sin(time() * 2 + i)
+    vox(V.SHADOW, x, 0.01, 0, 0, 0, 0, 1.2)
+    if (what == 'dog') { outline(1); vox(V.HERO, x, 0.5 + bob, 0, 0, 0.08 * sin(time()), 0); outline(0) }
+    if (what == 'master') vox(V.MASTER, x, 0, 0, 0, 0, 0, 1.3)
+    if (what == 'package') vox(V.PACKAGE, x, abs(bob) * 3, 0, 0, time() / 3, 0)
+    if (what == 'mailbox') vox(V.MAILBOX, x, 0, 0, 0, 0, 0, MAILBOX_SCALE)
+  })
+  let text = storyText()
+  drawTextBox('delivery dog', text, min(text.length, story.t), 7)
+  if (story.t >= text.length && time() % 1 < 0.6) print('x', 240, 240, 10, 0)
+}
+function totalBest() { let t = 0; for (let k in progress.best) t += progress.best[k]; return t }
+
 // beaten: delivered at least once (it has a best time)
 function beaten(i) { return progress.best[LEVELS[i].scene] != null }
 // open: a bonus level once you have its stars; any other level once the last non-bonus level before it is beaten
@@ -228,7 +305,7 @@ let entities = []      // everything in the current scene, the player first
 let player = null
 let levelMaps = []     // the scene's maps: drawn, and the ground everything stands on
 let level = -1         // index into LEVELS, or -1 in the hub
-let mode = 'title'     // 'title', 'play', or 'done' while the level-complete screen shows
+let mode = 'title'     // 'title', 'play', 'done' while the level-complete screen shows, or 'story' (the intro, endings)
 let ticks = 0          // frames since the level started
 let doneTimer = 0      // frames the level-complete screen has been up
 let menu = 0           // on the title, with a game saved: 0 continue, 1 new game
@@ -246,7 +323,10 @@ let toggles = {}               // toggle buttons' state, by id (all toggle butto
 let gemsTotal = {}, gemsGot = {} // gems in the level and picked up, by set id (see Gem)
 let prompt = null              // a short message in the middle of the screen: { text, c, t } (see showPrompt)
 let bits = []                  // dust and smoke: { x, y, z, vx, vy, vz, c, s, life, g, drag }
-let progress = { stars: {}, best: {} }   // saved: stars found and best times, by scene number
+let progress = { stars: {}, best: {} }   // saved: stars found and best times, by scene number; last: the last level beaten
+let hiddenMaps = new Set()     // maps not there at all (hub events: see HUB_EVENTS)
+let newPaths = false           // the level just beaten changed the hub: say so on the way back
+let story = null               // the intro or an ending: { pages, page, then } (see showStory)
 
 // ---------------------------------------------------------------- 4. Entity and Player
 // The base of everything in a level. Override any of these.
@@ -806,7 +886,18 @@ class GameObject extends Entity {
 
   // knocked out (enemies) or lost: subclasses decide
   defeat() {}
+  // knocked out by a throw (or, for enemies, lost off the level): gone, and a fresh one appears at its
+  // marker RESPAWN_FRAMES later (see Respawner)
+  knockOut() {
+    if (this.dead) return
+    this.dead = true
+    if (this.held) { this.carrier.held = null; this.release() }
+    sfx(S.POOF)
+    entities.push(new Puff(this.x, this.y, this.z))
+    if (this.marker) entities.push(new Respawner(this.marker))
+  }
   respawn() {
+    if (this.enemy && this.marker) return this.knockOut()   // enemies come back fresh, a little later
     entities.push(new Puff(this.x, this.y, this.z))
     ;[this.x, this.y, this.z] = this.spawn
     this.vx = this.vy = this.vz = 0
@@ -988,11 +1079,7 @@ class Chicken extends GameObject {
 
   pickUp(carrier) { super.pickUp(carrier); this.dizzy = 0; sfx(S.CLUCK) }
   land() { super.land(); this.dizzy = DIZZY_FRAMES }
-  defeat() {
-    this.dead = true
-    sfx(S.POOF)
-    entities.push(new Puff(this.x, this.y, this.z))
-  }
+  defeat() { this.knockOut() }
 
   update() {
     if (this.held) return
@@ -1047,11 +1134,7 @@ class Heli extends GameObject {
   }
   pickUp(carrier) { super.pickUp(carrier); this.dizzy = 0 }
   land() { super.land(); this.dizzy = DIZZY_FRAMES }
-  defeat() {
-    this.dead = true
-    sfx(S.POOF)
-    entities.push(new Puff(this.x, this.y, this.z))
-  }
+  defeat() { this.knockOut() }
 
   update() {
     if (this.held) return
@@ -1112,11 +1195,7 @@ class Gecko extends GameObject {
   pickUp(carrier) { super.pickUp(carrier); this.state = 'loose'; this.dizzy = 0; this.h = 0.4; this.walk = 0 }
   release() { super.release(); this.state = 'loose' }
   land() { super.land(); this.dizzy = DIZZY_FRAMES }
-  defeat() {
-    this.dead = true
-    sfx(S.POOF)
-    entities.push(new Puff(this.x, this.y, this.z))
-  }
+  defeat() { this.knockOut() }
 
   update() {
     if (this.held) return
@@ -1209,11 +1288,7 @@ class Turtle extends GameObject {
   }
   land() { super.land(); this.dizzy = DIZZY_FRAMES }
   respawn() { super.respawn(); this.state = 'walk'; this.dizzy = 0 }
-  defeat() {
-    this.dead = true
-    sfx(S.POOF)
-    entities.push(new Puff(this.x, this.y, this.z))
-  }
+  defeat() { this.knockOut() }
 
   update() {
     if (this.held) return
@@ -1532,7 +1607,7 @@ class OnOffMap extends Entity {
     if (on == this.isOn) return
     this.isOn = on                                       // (not "solid": that means "stand on me" for objects)
     if (on) ghostMaps.delete(this.m); else ghostMaps.add(this.m)
-    solidMaps = levelMaps.filter(m => !ghostMaps.has(m))
+    solidMaps = levelMaps.filter(m => !ghostMaps.has(m) && !hiddenMaps.has(m))
   }
 }
 
@@ -1667,6 +1742,44 @@ class Decor extends Entity {
 }
 
 // A little cloud where something vanished.
+// Waits RESPAWN_FRAMES, then puts a fresh thing at a marker (a knocked-out enemy coming back).
+class Respawner extends Entity {
+  constructor(m) { super(m.x, m.y, m.z); this.m = m; this.t = RESPAWN_FRAMES }
+  update() {
+    if (--this.t > 0) return
+    this.dead = true
+    let m = this.m, e = spawn(m.v, m.x, m.y, m.z, m.yaw)
+    e.marker = m
+    entities.push(e)
+    entities.push(new Puff(e.x, e.y, e.z))
+  }
+  draw() {}
+}
+
+// A checkpoint flag. Touch it and you start from it after getting hurt; the package touching it (carried
+// past or thrown) makes it the package's spawn point. The flag goes red once you've touched it.
+class Checkpoint extends Entity {
+  constructor(x, y, z, yaw) {
+    super(x, y, z)
+    this.yaw = yaw
+    this.mine = false
+  }
+  update() {
+    let near = (x, z, y) => dist([x, z], [this.x, this.z]) < CHECKPOINT_REACH && abs(y - this.y) < 1.5
+    if (!this.mine && near(player.x, player.z, player.y)) {
+      this.mine = true
+      for (let c of entities) if (c instanceof Checkpoint && c != this) c.mine = false
+      let [fx, , fz] = dir3(this.yaw)
+      player.start = [this.x + fx, this.y, this.z + fz, this.yaw]
+      sfx(S.GEM)
+      sparkleBurst(this.x, this.y + 1, this.z, 10, 0.05)
+    }
+    let pkg = entities.find(e => e instanceof Package && !e.dead)
+    if (pkg && near(pkg.x, pkg.z, pkg.held ? pkg.carrier.y : pkg.y)) pkg.spawn = [this.x, this.y + PAD_H, this.z]
+  }
+  draw() { vox(this.mine ? V.CHECKPOINT_ON : V.CHECKPOINT, this.x, this.y, this.z, 0, this.yaw, 0, 1.25) }
+}
+
 class Puff extends Entity {
   constructor(x, y, z) { super(x, y, z); this.t = 0 }
   update() { if (++this.t > 16) this.dead = true }
@@ -1816,6 +1929,7 @@ function loadScene(n) {
   bits = []
   namedMaps = s.named
   solidMaps = levelMaps.slice()
+  hiddenMaps = new Set()
   ghostMaps = new Set()
   toggles = {}
   gemsTotal = {}; gemsGot = {}; prompt = null
@@ -1823,7 +1937,11 @@ function loadScene(n) {
   camZones = []
   for (let [v, x, y, z, yaw] of s.things) {
     if (v == V.HERO) player = new Player(x, y, z, yaw)
-    else entities.push(spawn(v, x, y, z, yaw))
+    else {
+      let e = spawn(v, x, y, z, yaw)
+      e.marker = { v, x, y, z, yaw }                     // (so a knocked-out enemy can come back fresh)
+      entities.push(e)
+    }
   }
   entities.unshift(player)
   snapCamera()
@@ -1835,6 +1953,7 @@ function spawn(v, x, y, z, yaw) {
     case V.STAR: return new Star(x, y, z)
     case V.MAILBOX: return new Mailbox(x, y, z, yaw)
     case V.GEM: return new Gem(x, y, z, yaw)
+    case V.CHECKPOINT: return new Checkpoint(x, y, z, yaw)
     case V.PACKAGE_SPAWN: entities.push(new Package(x, y + PAD_H, z)); return new PackageSpawn(x, y, z)   // (the package on its pad)
     case V.DOOR: return new Door(x, y, z, yaw, entities.filter(e => e instanceof Door).length)   // in marker order
     case V.BOX: return new Box(x, y, z)
@@ -1859,8 +1978,9 @@ function enterHub(fromLevel = -1) {
   level = -1
   loadScene(HUB_SCENE)
   mode = 'play'
-  menuitem(1)
-  // coming back from a level: stand in front of its door
+  menuitem(1); menuitem(2)
+  applyHubEvents()
+  // coming back from a level (or continuing a saved game): stand in front of its door
   let door = entities.find(e => e instanceof Door && e.index == fromLevel)
   if (door) {
     ;[player.x, player.z] = door.front()
@@ -1878,7 +1998,8 @@ function enterLevel(i) {
   mode = 'play'
   ticks = 0
   sfx(S.DOOR)
-  menuitem(1, 'back to hub', () => changeScene(() => enterHub(level)))
+  menuitem(1, 'restart level', () => changeScene(() => enterLevel(level)))
+  menuitem(2, 'back to hub', () => changeScene(() => enterHub(level)))
 }
 
 function finishLevel() {
@@ -1886,8 +2007,11 @@ function finishLevel() {
   let secs = ticks / 60
   let old = progress.best[scene]
   let newBest = old == null || secs < old
+  let first = old == null
   if (newBest) progress.best[scene] = secs
+  progress.last = level                                // continuing a saved game starts at this door
   saveProgress()
+  newPaths = first && HUB_EVENTS.some(e => e.after == level)   // the hub changed: say so when you get back
   result = { secs, best: progress.best[scene], newBest }
   mode = 'done'
   doneTimer = 0
@@ -1899,7 +2023,13 @@ function updateDone() {
   doneTimer++
   if (doneTimer >= DONE_MIN_FRAMES && (btnp(4) || btnp(5))) {
     sfx(S.START)
-    changeScene(() => enterHub(level))
+    let lv = LEVELS[level], ending = lv.ending
+    if (ending == 'special' || ending == 'normal' && !progress.endings?.normal) {
+      progress.endings = { ...progress.endings, [ending]: true }
+      saveProgress()
+      let back = level
+      changeScene(() => showStory(ending == 'special' ? SPECIAL_ENDING : NORMAL_ENDING, () => enterHub(back)))
+    } else changeScene(() => enterHub(level))
   }
 }
 
@@ -1910,7 +2040,10 @@ function updateTitle() {
   if (btnp(4) || btnp(5)) {
     let wipe = !hasSave() || menu == 1
     sfx(S.START)
-    changeScene(() => { if (wipe) newGame(); enterHub() })   // wiped behind the black, not on screen
+    changeScene(() => {                                  // wiped behind the black, not on screen
+      if (wipe) { newGame(); showStory(INTRO, () => enterHub()) }
+      else enterHub(progress.last ?? -1)                 // in front of the last level you beat
+    })
   }
 }
 
@@ -1928,7 +2061,7 @@ function drawTitle() {
 
 // save data
 function levelStars() {
-  let scene = LEVELS[level].scene
+  let scene = level >= 0 ? LEVELS[level].scene : HUB_SCENE   // (the hub has stars too)
   return progress.stars[scene] ??= []
 }
 function totalStars() {
@@ -1937,9 +2070,9 @@ function totalStars() {
   return n
 }
 function saveProgress() { save(progress) }
-function hasSave() { return totalStars() > 0 || Object.keys(progress.best).length > 0 }
+function hasSave() { return totalStars() > 0 || Object.keys(progress.best).length > 0 || progress.started }
 function newGame() {                                   // wipe the save
-  progress = { stars: {}, best: {} }
+  progress = { stars: {}, best: {}, started: true }
   saveProgress()
 }
 
@@ -2181,6 +2314,7 @@ function _init() {
 function _update() {
   if (mode == 'title') return updateTitle()
   if (mode == 'done') return updateDone()
+  if (mode == 'story') return updateStory()
   if (level >= 0) ticks++
   // copy the list: entities may add things (puffs) while it runs
   let list = entities.slice()
@@ -2195,6 +2329,7 @@ function _update() {
 
 
 function _draw() {
+  if (mode == 'story') { drawStory(); return drawFade() }
   bg(12)
   let title = mode == 'title'
   if (title) cam_orbit([20.5, 2, 20.5], time() * 0.015, -0.1, 30)   // circling the hub
